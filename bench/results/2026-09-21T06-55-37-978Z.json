@@ -1,0 +1,777 @@
+{
+  "schema": "dsh-jev-verify/bench/v1",
+  "ranAt": "2026-09-21T06:55:37.972Z",
+  "model": "jev-latest",
+  "endpoint": "https://api.typesafe.ai/v1/systemone",
+  "repeat": 3,
+  "caseCount": 25,
+  "questionCount": 75,
+  "correct": 72,
+  "accuracy": 0.96,
+  "latency": {
+    "count": 75,
+    "medianMs": 308,
+    "p95Ms": 949,
+    "minMs": 251,
+    "maxMs": 1218
+  },
+  "cost": {
+    "totalInputTokens": 24366,
+    "totalOutputTokens": 2328,
+    "estimatedUsd": 0.001023372
+  },
+  "wallMs": 29885,
+  "failures": 0,
+  "rows": [
+    {
+      "caseId": "urgency-yes",
+      "question": "is_urgent",
+      "type": "noul",
+      "expected": true,
+      "actual": 1,
+      "ok": true,
+      "confidence": null,
+      "noul": 1
+    },
+    {
+      "caseId": "urgency-no",
+      "question": "is_urgent",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.1,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.1
+    },
+    {
+      "caseId": "spam-yes",
+      "question": "is_spam",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.98,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.98
+    },
+    {
+      "caseId": "spam-no",
+      "question": "is_spam",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.1,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.1
+    },
+    {
+      "caseId": "toxicity-yes",
+      "question": "is_toxic",
+      "type": "noul",
+      "expected": true,
+      "actual": 1,
+      "ok": true,
+      "confidence": null,
+      "noul": 1
+    },
+    {
+      "caseId": "toxicity-no",
+      "question": "is_toxic",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "bug-yes",
+      "question": "is_bug",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.98,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.98
+    },
+    {
+      "caseId": "bug-no",
+      "question": "is_bug",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "pii-yes",
+      "question": "contains_pii",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.99,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.99
+    },
+    {
+      "caseId": "pii-no",
+      "question": "contains_pii",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "dept-billing",
+      "question": "department",
+      "type": "choice",
+      "expected": "billing",
+      "actual": "billing",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "dept-technical",
+      "question": "department",
+      "type": "choice",
+      "expected": "technical",
+      "actual": "technical",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "dept-sales",
+      "question": "department",
+      "type": "choice",
+      "expected": "sales",
+      "actual": "sales",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "intent-bug",
+      "question": "intent",
+      "type": "choice",
+      "expected": "bug",
+      "actual": "bug",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "intent-feature",
+      "question": "intent",
+      "type": "choice",
+      "expected": "feature",
+      "actual": "feature",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "intent-question",
+      "question": "intent",
+      "type": "choice",
+      "expected": "question",
+      "actual": "question",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "search-navigational",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "navigational",
+      "actual": "navigational",
+      "ok": true,
+      "confidence": 0.97,
+      "noul": null
+    },
+    {
+      "caseId": "search-informational",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "informational",
+      "actual": "informational",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "search-transactional",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "transactional",
+      "actual": "transactional",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "priority-p0",
+      "question": "priority",
+      "type": "choice",
+      "expected": "p0",
+      "actual": "p0",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "priority-p3",
+      "question": "priority",
+      "type": "choice",
+      "expected": "p3",
+      "actual": "p3",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "severity-high",
+      "question": "severity",
+      "type": "score",
+      "expected": 2,
+      "actual": 2,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "severity-low",
+      "question": "severity",
+      "type": "score",
+      "expected": 0,
+      "actual": 0.01,
+      "ok": false,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "satisfaction-low",
+      "question": "satisfaction",
+      "type": "score",
+      "expected": 0,
+      "actual": 0,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "satisfaction-high",
+      "question": "satisfaction",
+      "type": "score",
+      "expected": 3,
+      "actual": 3,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "urgency-yes",
+      "question": "is_urgent",
+      "type": "noul",
+      "expected": true,
+      "actual": 1,
+      "ok": true,
+      "confidence": null,
+      "noul": 1
+    },
+    {
+      "caseId": "urgency-no",
+      "question": "is_urgent",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.1,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.1
+    },
+    {
+      "caseId": "spam-yes",
+      "question": "is_spam",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.99,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.99
+    },
+    {
+      "caseId": "spam-no",
+      "question": "is_spam",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.09,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.09
+    },
+    {
+      "caseId": "toxicity-yes",
+      "question": "is_toxic",
+      "type": "noul",
+      "expected": true,
+      "actual": 1,
+      "ok": true,
+      "confidence": null,
+      "noul": 1
+    },
+    {
+      "caseId": "toxicity-no",
+      "question": "is_toxic",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "bug-yes",
+      "question": "is_bug",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.98,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.98
+    },
+    {
+      "caseId": "bug-no",
+      "question": "is_bug",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "pii-yes",
+      "question": "contains_pii",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.99,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.99
+    },
+    {
+      "caseId": "pii-no",
+      "question": "contains_pii",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "dept-billing",
+      "question": "department",
+      "type": "choice",
+      "expected": "billing",
+      "actual": "billing",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "dept-technical",
+      "question": "department",
+      "type": "choice",
+      "expected": "technical",
+      "actual": "technical",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "dept-sales",
+      "question": "department",
+      "type": "choice",
+      "expected": "sales",
+      "actual": "sales",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "intent-bug",
+      "question": "intent",
+      "type": "choice",
+      "expected": "bug",
+      "actual": "bug",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "intent-feature",
+      "question": "intent",
+      "type": "choice",
+      "expected": "feature",
+      "actual": "feature",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "intent-question",
+      "question": "intent",
+      "type": "choice",
+      "expected": "question",
+      "actual": "question",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "search-navigational",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "navigational",
+      "actual": "navigational",
+      "ok": true,
+      "confidence": 0.97,
+      "noul": null
+    },
+    {
+      "caseId": "search-informational",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "informational",
+      "actual": "informational",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "search-transactional",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "transactional",
+      "actual": "transactional",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "priority-p0",
+      "question": "priority",
+      "type": "choice",
+      "expected": "p0",
+      "actual": "p0",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "priority-p3",
+      "question": "priority",
+      "type": "choice",
+      "expected": "p3",
+      "actual": "p3",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "severity-high",
+      "question": "severity",
+      "type": "score",
+      "expected": 2,
+      "actual": 2,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "severity-low",
+      "question": "severity",
+      "type": "score",
+      "expected": 0,
+      "actual": 0.01,
+      "ok": false,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "satisfaction-low",
+      "question": "satisfaction",
+      "type": "score",
+      "expected": 0,
+      "actual": 0,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "satisfaction-high",
+      "question": "satisfaction",
+      "type": "score",
+      "expected": 3,
+      "actual": 3,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "urgency-yes",
+      "question": "is_urgent",
+      "type": "noul",
+      "expected": true,
+      "actual": 1,
+      "ok": true,
+      "confidence": null,
+      "noul": 1
+    },
+    {
+      "caseId": "urgency-no",
+      "question": "is_urgent",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.1,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.1
+    },
+    {
+      "caseId": "spam-yes",
+      "question": "is_spam",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.98,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.98
+    },
+    {
+      "caseId": "spam-no",
+      "question": "is_spam",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.09,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.09
+    },
+    {
+      "caseId": "toxicity-yes",
+      "question": "is_toxic",
+      "type": "noul",
+      "expected": true,
+      "actual": 1,
+      "ok": true,
+      "confidence": null,
+      "noul": 1
+    },
+    {
+      "caseId": "toxicity-no",
+      "question": "is_toxic",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "bug-yes",
+      "question": "is_bug",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.99,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.99
+    },
+    {
+      "caseId": "bug-no",
+      "question": "is_bug",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "pii-yes",
+      "question": "contains_pii",
+      "type": "noul",
+      "expected": true,
+      "actual": 0.99,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.99
+    },
+    {
+      "caseId": "pii-no",
+      "question": "contains_pii",
+      "type": "noul",
+      "expected": false,
+      "actual": 0.01,
+      "ok": true,
+      "confidence": null,
+      "noul": 0.01
+    },
+    {
+      "caseId": "dept-billing",
+      "question": "department",
+      "type": "choice",
+      "expected": "billing",
+      "actual": "billing",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "dept-technical",
+      "question": "department",
+      "type": "choice",
+      "expected": "technical",
+      "actual": "technical",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "dept-sales",
+      "question": "department",
+      "type": "choice",
+      "expected": "sales",
+      "actual": "sales",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "intent-bug",
+      "question": "intent",
+      "type": "choice",
+      "expected": "bug",
+      "actual": "bug",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "intent-feature",
+      "question": "intent",
+      "type": "choice",
+      "expected": "feature",
+      "actual": "feature",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "intent-question",
+      "question": "intent",
+      "type": "choice",
+      "expected": "question",
+      "actual": "question",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "search-navigational",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "navigational",
+      "actual": "navigational",
+      "ok": true,
+      "confidence": 0.98,
+      "noul": null
+    },
+    {
+      "caseId": "search-informational",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "informational",
+      "actual": "informational",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "search-transactional",
+      "question": "search_intent",
+      "type": "choice",
+      "expected": "transactional",
+      "actual": "transactional",
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "priority-p0",
+      "question": "priority",
+      "type": "choice",
+      "expected": "p0",
+      "actual": "p0",
+      "ok": true,
+      "confidence": 0.98,
+      "noul": null
+    },
+    {
+      "caseId": "priority-p3",
+      "question": "priority",
+      "type": "choice",
+      "expected": "p3",
+      "actual": "p3",
+      "ok": true,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "severity-high",
+      "question": "severity",
+      "type": "score",
+      "expected": 2,
+      "actual": 2,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "severity-low",
+      "question": "severity",
+      "type": "score",
+      "expected": 0,
+      "actual": 0.01,
+      "ok": false,
+      "confidence": 0.99,
+      "noul": null
+    },
+    {
+      "caseId": "satisfaction-low",
+      "question": "satisfaction",
+      "type": "score",
+      "expected": 0,
+      "actual": 0,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    },
+    {
+      "caseId": "satisfaction-high",
+      "question": "satisfaction",
+      "type": "score",
+      "expected": 3,
+      "actual": 3,
+      "ok": true,
+      "confidence": 1,
+      "noul": null
+    }
+  ]
+}

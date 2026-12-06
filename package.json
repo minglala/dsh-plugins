@@ -1,0 +1,129 @@
+{
+  "name": "dsh-jev-verify",
+  "version": "0.9.1",
+  "description": "Jev (TypeSafe System One decision model) for DeepSeek Harness — seven tools: jev_decision (up to 25 typed questions in one parallel call, measured median 266-484 ms), jev_choose (rank 2-10 approaches), jev_batch (one set of up to 5 judgments over 1-20 texts, one real call per text, paste-ready sortable table, built-in sentiment/priority/intent/pii/spam presets), jev_usage (local usage panel: measured calls, tokens, cost, rolling windows and an optional hard budget stop), jev_overview (session ledger), jev_guard_status (auto-guard audit), jev_verify (frozen 27-question live benchmark run 6-way parallel, 4.96 s wall, 96.3% measured). Plus an automatic tool-call guard (10 deterministic rules in two tiers - 7 hard-block, 3 Jev-judged - plus a Jev risk/loop backstop) whose own Jev verdicts are now metered into the usage ledger, an agent/pre-step auto-triage router (0.8.4) that judges each turn's first step and injects plugin-sourced advice so the harness actually calls Jev, system-prompt guidance with mandatory-trigger rules, a GUI settings card, and a money-first composer usage pill that stays silent about quota status and reset countdowns unless a local budget really exists. The /jev mount always answers - a live status page while dashboard.enabled is off. TypeSafe exposes no balance endpoint, so the panel reports only locally measured usage against locally configured budgets - never a fabricated provider balance. 0.8.6: @deepseek-ai/dsh-tools is an optional peer and never an installed dependency, so a hoisted copy can no longer shadow the host runtime and stall startup. 0.8.5: the local ledger persists to $DSH_HOME/jev-usage.json by default so the cumulative total survives a restart, the popover derives remaining as your declared balance (quota.declaredBalanceUsd) minus locally measured spend for that period, the pill asks for that declaration instead of inventing one, and it re-reads the route every 20 s instead of every 60 s. 0.8.5 also adds jev_batch, the batch judge-and-organize tool: 1-20 texts get the same 1-5 judgments in one call, one real API call per text with bounded concurrency, and the result is a paste-ready sortable table where a failed row is reported as failed. Honest by design: no API key means an explicit error, never fabricated results; every registration is quarantined so a failure degrades one feature, never the profile.",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cases": {
+      "types": "./lib/types/cases.d.ts",
+      "default": "./lib/cases.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./client": "./client/client.js"
+  },
+  "files": [
+    "lib",
+    "bench",
+    "docs",
+    "examples",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "cordis.patch.yml",
+    "client"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/minglala/dsh-plugins.git",
+    "directory": "packages/dsh-jev-verify"
+  },
+  "keywords": [
+    "deepseek",
+    "harness",
+    "dsh",
+    "dsh-plugin",
+    "jev",
+    "typesafe",
+    "system-one",
+    "decision-model",
+    "verification",
+    "benchmark",
+    "classifier",
+    "guardrails",
+    "quota",
+    "usage-dashboard",
+    "budget",
+    "usage-pill",
+    "auto-triage"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0",
+    "dsh": ">=0.1.5-rc.2"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.1 <5",
+    "@deepseek-ai/dsh-api-remotes": "*",
+    "@deepseek-ai/dsh-client-locale": "*",
+    "@deepseek-ai/dsh-client-ui-conversation": "*",
+    "@deepseek-ai/dsh-client-ui-settings": "*",
+    "@deepseek-ai/dsh-credentials": "*",
+    "@deepseek-ai/dsh-tools": "^0.1.5-rc.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-api-remotes": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-locale": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-conversation": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-settings": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-credentials": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "bench": "node bench/bench.mjs",
+    "check": "node --check lib/index.js && node --check lib/cases.js && node --check bench/bench.mjs && node --check lib/guard.js && node --check lib/dashboard.js && node --check lib/usage.js && node --check lib/triage.js && node --check client/client.js",
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:functional": "node test/functional.test.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-api-remotes"
+      ],
+      "platform": "web"
+    }
+  },
+  "homepage": "https://github.com/minglala/dsh-plugins/tree/main/packages/dsh-jev-verify",
+  "devDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "ws": "^8.21.3"
+  },
+  "bugs": {
+    "url": "https://github.com/minglala/dsh-plugins/issues"
+  },
+  "author": "minglala"
+}
