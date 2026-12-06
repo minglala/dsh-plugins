@@ -1,0 +1,30 @@
+# 依赖
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# 构建 / 缓存
+dist/
+build/
+.cache/
+*.tsbuildinfo
+
+# 日志与临时产物
+*.log
+!packages/*/bench/*.log
+tmp/
+temp/
+*.tmp
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地环境
+.env
+.env.*
+!.env.example
