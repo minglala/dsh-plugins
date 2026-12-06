@@ -1,6 +1,8 @@
-> **维护分支说明**：本仓库是 [xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify)（MIT）的个人维护分支，
-> 版本基线 `0.9.0`，当前 `0.9.1` 修复了用量面板跨进程不刷新的问题。改动见 [CHANGELOG.md](CHANGELOG.md)。
-> 上游未改动部分保持原样。
+> **Maintained fork.** This repository is a personal fork of
+> [xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify) (MIT), maintained by
+> [minglala](https://github.com/minglala). It has **diverged from upstream** and no longer
+> tracks upstream releases. Baseline `0.9.0`; current `0.9.1` fixes the usage panel not
+> refreshing across processes. See [CHANGELOG.md](CHANGELOG.md). Upstream code is otherwise unchanged.
 
 # dsh-jev-verify
 
@@ -44,6 +46,13 @@ ledger and auditable via `jev_guard_status`.
 - every `jev_decision` result includes the model, latency and token usage, so each call is auditable;
 - `jev_verify` refuses to report numbers it did not measure;
 - the benchmark CLI (`bench/bench.mjs`) is dependency-free and reproducible with any key.
+
+## What's new in 0.9.1
+
+- **Fixed: the usage panel did not refresh across processes.** `load()` in `lib/usage.js` used `if (loaded) return` — a one-shot load — while `usage()` is a module-level singleton, and a singleton only spans one Node process. dsh runs several: the agent process executes `jev_decision` and keeps writing the ledger, while the panel process mounts `/jev/api/usage` and the `/jev` page and only ever read its in-memory copy. The panel's cumulative total froze at its boot-day bucket and "today" read 0, while `jev_usage` reported the live count — one file, two answers.
+- **How it is fixed:** new `reloadFromDisk()` and `refreshIfChanged()` re-read the file when its `mtime` moves (1 s throttle), wired into `snapshot()`, `checkBudget()` and `record()`.
+- **The dangerous half is closed too:** `save()` now merges a peer process's writes before writing. Otherwise a panel-side record would have written its boot-time buckets over the agent's real data — worse than not refreshing at all.
+- `reset()` gained a suppression flag so a deliberate wipe is not immediately read back.
 
 ## What's new in 0.8.6
 
@@ -368,8 +377,20 @@ enforces only the `node` key, so the real requirement is a host that exposes
 surface at a time (and reports it in `jev_guard_status`) if one is missing.
 
 ```sh
-dsh plugin --profile web add dsh-jev-verify
+dsh plugin --profile <profile> add "github:minglala/dsh-plugins#main&path:packages/dsh-jev-verify"
 ```
+
+> **`#main&path:` is not optional.** pnpm only treats `&path:` as a monorepo subdirectory when a `#ref` is present; without one it pastes the whole string into the repository URL and fails with `ERR_PNPM_GIT_RESOLVE_FAILED`. `#main` selects the branch *and* enables `path` — neither works alone.
+
+Update to the latest commit after you push:
+
+```sh
+dsh plugin --profile <profile> update dsh-jev-verify
+```
+
+Then restart dsh. Plugins are assembled at host startup; refreshing the page is not enough.
+
+> This repository has **diverged from upstream**. Do **not** run `dsh plugin add dsh-jev-verify` — that installs upstream `0.9.0` from npm, without this repository's fix.
 
 then add a loader entry to `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
 
@@ -382,12 +403,7 @@ then add a loader entry to `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
           enabled: true     # opt-in auto-guard
 ```
 
-Restart the profile (or use the plugin market's one-click install, which
-performs both steps).
-
-> Tip: for the **dsh market UI** install `dshmarket` first
-> (`dsh plugin --profile web add dshmarket`) and install this plugin from
-> Settings > 插件市场.
+Restart the profile.
 
 ## API key
 
@@ -616,4 +632,8 @@ real TypeSafe API.
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
+
+Original work Copyright (c) 2026 dsh-jev-verify contributors
+([xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify)).
+Modifications in this fork Copyright (c) 2026 minglala.
