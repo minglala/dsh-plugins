@@ -21,6 +21,7 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
   var h = react.createElement;
   var useState = react.useState;
   var useEffect = react.useEffect;
+  var useRef = react.useRef;
   var useSyncExternalStore = react.useSyncExternalStore;
 
   var NS = "jev-verify";
@@ -1544,7 +1545,35 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       }, []);
     }
     var tone = pillTone(st.pill);
-    return h("div", { className: "djev-pillWrap" },
+    var wrapRef = typeof useRef === "function" ? useRef(null) : null;
+    if (effect) {
+      effect(function () {
+        if (!st.open) return;
+        function onDown(e) {
+          try {
+            var el = wrapRef && wrapRef.current;
+            if (el && e && e.target && el.contains(e.target)) return;
+            patch({ open: false });
+          } catch (err) { /* ignore */ }
+        }
+        function onKey(e) {
+          try {
+            if (e && (e.key === "Escape" || e.keyCode === 27)) patch({ open: false });
+          } catch (err) { /* ignore */ }
+        }
+        if (typeof document !== "undefined" && document.addEventListener) {
+          document.addEventListener("mousedown", onDown, true);
+          document.addEventListener("keydown", onKey, true);
+        }
+        return function () {
+          if (typeof document !== "undefined" && document.removeEventListener) {
+            document.removeEventListener("mousedown", onDown, true);
+            document.removeEventListener("keydown", onKey, true);
+          }
+        };
+      }, [st.open]);
+    }
+    return h("div", { className: "djev-pillWrap", ref: wrapRef },
       h("button", {
         type: "button",
         className: "djev-pill" + (tone ? " djev-pill" + tone : ""),
