@@ -1,3 +1,8 @@
+> **维护分支说明**：本仓库是 [xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify)（MIT）的个人维护分支，
+> 由 [minglala](https://github.com/minglala) 维护，与上游**已分叉**，不再跟随上游发布。
+> 版本基线 `0.9.0`，当前 `0.9.1` 修复了用量面板跨进程不刷新的问题。改动见 [CHANGELOG.md](CHANGELOG.md)。
+> 上游未改动部分保持原样。
+
 # dsh-jev-verify
 
 把 TypeSafe AI 的 **Jev（System One 决策模型）**接入 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）的一等公民插件。
@@ -23,6 +28,13 @@ Jev 不生成文本：给定 `state` 与类型化问题，它用**一次并行 A
 - `jev_verify` 拒绝报告任何未经实测的数字；
 - 独立的基准 CLI（`bench/bench.mjs`）零依赖，任何人可用任意 Key 复现发布的数据。
 
+## 0.9.1 更新
+
+- **修复用量面板跨进程不刷新**：`lib/usage.js` 的 `load()` 原本用 `if (loaded) return` 做一次性加载，而 `usage()` 是模块级单例——单例只在单个 Node 进程内成立。dsh 实际会起多个进程：agent 进程执行 `jev_decision` 等工具并持续写盘，面板进程挂载 `/jev/api/usage` 与 `/jev` 路由却只读内存。结果面板「累计」恒等于启动当天（实为前一天）的量、「今日调用」恒为 0，而 `jev_usage` 工具同时报出实时正确值——同一个文件，两套答案。
+- **修复方式**：新增 `reloadFromDisk()` 与 `refreshIfChanged()`，按文件 `mtime` 增量重读，默认 1 秒节流；`snapshot()` / `checkBudget()` / `record()` 入口接入刷新。
+- **同时堵住反向覆盖**：`save()` 写盘前强制合并其他进程的写入。否则面板进程一旦记录自己的事件，就会用启动时的旧桶覆盖 agent 写下的全部真实数据——这比不刷新更危险。
+- `reset()` 增加抑制标志，避免清空后被立即读回。
+
 ## 0.9.0 更新
 
 - **多后端**：判定不再只有 Jev。新增 `lib/providers.js`，一层适配器同时覆盖两派契约，`jev_decision` / `jev_batch` / `jev_choose` / `jev_triage` / 护栏全部自动跟随：
@@ -41,7 +53,7 @@ Jev 不生成文本：给定 `state` 与类型化问题，它用**一次并行 A
 
 ## 0.8.6 更新
 
-- **修掉一个会让宿主起不来的依赖问题**（issue #1）：`@deepseek-ai/dsh-tools` 曾被写成普通 `dependencies`；在 `nodeLinker: hoisted` + `hoistPattern: ["*"]` 的 profile 里，pnpm 会把一份真实副本平铺到 profile 的 `node_modules/@deepseek-ai/`，dsh 的 `tools` 条目于是加载这份副本、因缺少 peer 而 import 失败，最终报 `1 required plugin did not activate`。现在它改为 **optional peer**（`^0.1.5-rc.2`）——永不被安装，也就不可能遮蔽宿主；`dependencies` 里只剩 leaf 库 `@deepseek-ai/schemastery`。
+- **修掉一个会让宿主起不来的依赖问题**（[issue #1](https://github.com/xienda/dsh-jev-verify/issues/1)）：`@deepseek-ai/dsh-tools` 曾被写成普通 `dependencies`；在 `nodeLinker: hoisted` + `hoistPattern: ["*"]` 的 profile 里，pnpm 会把一份真实副本平铺到 profile 的 `node_modules/@deepseek-ai/`，dsh 的 `tools` 条目于是加载这份副本、因缺少 peer 而 import 失败，最终报 `1 required plugin did not activate`。现在它改为 **optional peer**（`^0.1.5-rc.2`）——永不被安装，也就不可能遮蔽宿主；`dependencies` 里只剩 leaf 库 `@deepseek-ai/schemastery`。
 - 新增回归闸门 `test/manifest.test.mjs`：任何宿主运行包一旦回到 `dependencies` 测试立即失败（用「把 bug 装回去」的方式验证过它真的会红）。全量 **38/38**。
 - 功能与 0.8.5 完全一致。
 
@@ -180,8 +192,20 @@ TypeSafe AI（创始人 Diogo Almeida，前 OpenAI、ChatGPT 研究方向）于 
 要求 Node >= 20，dsh >= 0.1.5-rc.2。`engines.dsh` 是**建议性**的：npm 只强制 `node` 键，真正的门槛是宿主提供 `dsh-tools` 0.1.5-rc.2 与 `settings` 服务——缺哪个就只降级哪个界面（并在 `jev_guard_status` 里报出来）。
 
 ```sh
-dsh plugin --profile web add dsh-jev-verify
+dsh plugin --profile <profile> add "github:minglala/dsh-plugins#main&path:packages/dsh-jev-verify"
 ```
+
+> **`#main&path:` 不能省。** pnpm 只有在 `#ref` 存在时，才会把 `&path:` 当作 monorepo 子目录解析；不带 ref 会整串拼进仓库 URL 并报 `ERR_PNPM_GIT_RESOLVE_FAILED`。`#main` 同时指定分支，二者缺一不可。
+
+更新到最新版（推送新 commit 后）：
+
+```sh
+dsh plugin --profile <profile> update dsh-jev-verify
+```
+
+然后重启 dsh。插件在宿主启动时装配，刷新页面不生效。
+
+> 本仓库已与上游分叉，**不要**用 `dsh plugin add dsh-jev-verify` —— 那会从 npm 安装上游的 `0.9.0`，不含本仓库的修复。
 
 然后在 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 增加加载条目：
 
@@ -194,9 +218,7 @@ dsh plugin --profile web add dsh-jev-verify
           enabled: true     # 可选：开启自动护栏
 ```
 
-重启 profile（或用插件市场一键安装，市场会自动完成以上两步）。
-
-> 也可先安装 GUI 插件市场：`dsh plugin --profile web add dshmarket`，然后在「设置 → 插件市场」中一键安装本插件。
+重启 profile。
 
 ## API Key
 
@@ -401,4 +423,8 @@ TYPESAFE_API_KEY=... node bench/bench.mjs --repeat 3 # 延迟稳定性
 
 ## License
 
-MIT
+MIT，详见 [LICENSE](LICENSE)。
+
+原始作品版权 (c) 2026 dsh-jev-verify contributors
+（[xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify)）。
+本分支的修改部分版权 (c) 2026 minglala。
