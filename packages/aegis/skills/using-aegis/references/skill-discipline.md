@@ -17,28 +17,15 @@ follow that instruction unless a higher-priority host constraint requires otherw
 
 ## How to Access Skills
 
-**In Claude Code:** Use the `Skill` tool. When you invoke a skill, its content
-is loaded and presented to you. Follow it directly.
+**In DeepSeek Harness (DSH):** Use the native `skill` tool. When you invoke a skill, its content is loaded and presented to you. Follow it directly.
 
-**In Copilot CLI:** Use the `skill` tool. Skills are auto-discovered from
-installed plugins. The `skill` tool works the same as Claude Code's `Skill`
-tool.
-
-**In Antigravity CLI / IDE / App:** Prefer portable text requests until the
-current Antigravity surface's Skills / plugin contract has been verified. When
-Antigravity exposes a native skill or slash-command surface, use that host
-mechanism and map Aegis tool names through `references/antigravity-tools.md`.
-
-**In other environments:** Check the platform's documentation for how skills
-are loaded.
+**In other environments:** Check the host's native skill or instruction-loading mechanism.
 
 ## Platform Adaptation
 
-Skills use Claude Code tool names. Non-CC platforms: see:
+Skills use Claude Code tool names. In DeepSeek Harness (DSH), map tools and agent delegation through:
 
-- `references/copilot-tools.md`
-- `references/codex-tools.md`
-- `references/antigravity-tools.md`
+- `references/dsh-tools.md`
 
 ## The Rule
 

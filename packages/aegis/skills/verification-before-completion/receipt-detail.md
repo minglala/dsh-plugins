@@ -124,8 +124,7 @@ An `Execution Readiness View` is input, not verification evidence.
 ## Complexity Downgrade
 
 For non-trivial code inspect the diff; use
-`using-aegis/references/complexity-governance.md` plus
-`docs/current/AEGIS_COMPLEXITY_GOVERNANCE_BASELINE.md`; emit one `Complexity control` line.
+`using-aegis/references/complexity-governance.md`; emit one `Complexity control` line.
 
 New fallback/adapter/compatibility/guard/branch logic needs a retired path or
 retirement trigger. `Complexity Closure: exceeded-unresolved` blocks completion.

@@ -9,7 +9,7 @@ Personal [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (ds
 | 包 | 版本 | 说明 |
 | --- | --- | --- |
 | [`dsh-jev-verify`](packages/dsh-jev-verify) | 0.9.1 | Jev（TypeSafe System One）判定模型接入：7 个工具 + 自动护栏 + 用量面板。**含跨进程刷新修复。** |
-| [`aegis`](packages/aegis) | 2.17.0-dsh.1 | Aegis Method Pack 的 DSH 专用裁剪调优版：静态 `systemPrompt.section` 路由、非编码/子会话过滤、目录裁剪与 DSH 工具映射。 |
+| [`aegis`](packages/aegis) | 2.17.0-dsh.3 | Aegis Method Pack 的 DSH 专用裁剪调优版：静态精简 `systemPrompt.section` 路由、会话/目录双重隔离、DSH 参考闭环与配置优先级修复。 |
 
 ## 结构
 

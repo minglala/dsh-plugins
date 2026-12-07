@@ -19,13 +19,11 @@ not make authoritative `GateDecision` or `PolicySnapshot` outputs.
 
 Before deciding or writing, read the smallest relevant excerpts from:
 
-- `docs/adr/ADR-CREATION-GATE.md`
-- `docs/current/AEGIS_ADR_AUTO_BACKFILL.md`
+- `using-aegis/references/adr-backfill-reference.md`
 - the target project's current ADR, baseline, or authority docs that own the
   affected architecture surface
 
-For Aegis repository changes, use this repository's `docs/adr/` and
-`docs/current/` authority order. For target projects with their own ADR system,
+For target projects with their own ADR system (such as project `docs/adr/`),
 respect that project owner instead of duplicating the same decision into
 `docs/aegis/adr/`.
 

@@ -7,6 +7,19 @@ export const BOOTSTRAP_MARKER = "AEGIS_DSH_ROUTING_BOOTSTRAP";
 const FRONTMATTER_RE = /^---\s*\r?\n[\s\S]*?\r?\n---\s*\r?\n([\s\S]*)$/;
 const DEFAULT_EXCLUDED_PREFIXES = ["msgw-", "mnemon-"];
 
+/** Compact `using-aegis` routing prompt tailored for DSH auto-mode KV-cache efficiency. */
+export const COMPACT_HOT_PATH_BODY = `## Hot Path
+
+1. **Hierarchy & Fidelity**: Host/user/project rules outrank Aegis. Deliver requested outcome within scope; clarify material ambiguity before dependent writes; fix bug classes at canonical owners; cite inspected basis/limits (code, tests, runtime, docs, inference).
+2. **Minimal Loading**: Load only the smallest explicit/relevant skill; else fast path. Compose \`ui-ux-governance\` for UI/state/recovery changes.
+3. **Project Context**: Check authority indexes & README/ADR/rules first, else bounded index-first scan (no recursive doc crawl); respect \`CONTEXT-MAP.md\` / \`CONTEXT.md\`.
+4. **Primary Routes**: \`grill me\`/\`grill this plan\`/\`审问我\`/\`盘问我\`/\`拷问我\` -> \`brainstorming\` (non-literal); \`/aegis-goal\` / \`Aegis goal:\` -> \`goal-framing\`; bug/failure/regression -> \`systematic-debugging\`; completion/fixed/passing/release claim -> \`verification-before-completion\`.
+5. **Implementation Gates** (skip for Q&A/read-only): Classify complexity first (low = owner-local; medium/high = baseline + plan; Spec Brief/Design Spec only for ambiguous/contract/cross-module work). TDD: \`off\` skips auto TDD; \`auto\` = risk-based; explicit applies. Before writes: \`Change Necessity\`, \`TaskStartSnapshot\`, \`ArchitectureReviewRequired\`; no ceremony-only branches/worktrees.
+6. **Visibility & Lazy Workspace**: Briefly explain Aegis shaping on non-tiny work (\`Trace Digest\` only when asked or audit/release/long-task review). \`docs/aegis/\` is lazy: Q&A/fast-path write zero workspace files.
+7. **Evidence & References**: Summarize/index large outputs before excerpts. Read \`using-aegis/references/skill-discipline.md\` or \`using-aegis/references/dsh-tools.md\` only for detailed routing, re-entry, or DSH host boundaries.
+
+Contract: only a real fast path emits \`Route: fast-path\` and an \`Aegis Reason Note\`; a routed skill owns its next-stage contract.`;
+
 /** Read a scalar key from `~/.config/aegis/config.toml` if present. */
 export function readConfigValue(homeDir, key) {
   try {
@@ -88,10 +101,8 @@ export function normalizeFsPath(p) {
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 
-/** Decide whether the current agent session should skip Aegis bootstrap injection. */
-export function shouldSkipBootstrap(agent, config = {}) {
-  if (!agent) return true;
-  const header = agent.session?.header;
+/** Check whether extracted session/workspace metadata matches an excluded Aegis scope. */
+function isExcludedScope({ header, sessionId, cwd }, config = {}) {
   if (header?.origin === "subagent") return true;
   if (header?.parentSession) return true;
   if (typeof header?.delegationDepth === "number" && header.delegationDepth > 0) {
@@ -101,19 +112,18 @@ export function shouldSkipBootstrap(agent, config = {}) {
   const prefixes = Array.isArray(config.excludeSessionPrefixes)
     ? config.excludeSessionPrefixes
     : DEFAULT_EXCLUDED_PREFIXES;
-  const sessionId = String(agent.session?.id ?? header?.id ?? "");
   if (sessionId && prefixes.some((prefix) => prefix && sessionId.startsWith(prefix))) {
     return true;
   }
 
-  const cwd = normalizeFsPath(String(header?.cwd ?? agent.session?.cwd ?? ""));
+  const normalizedCwd = normalizeFsPath(cwd);
   const workspaces = Array.isArray(config.excludeWorkspaces)
     ? config.excludeWorkspaces
     : [];
-  if (cwd && workspaces.length > 0) {
+  if (normalizedCwd && workspaces.length > 0) {
     for (const rawWs of workspaces) {
       const ex = normalizeFsPath(rawWs);
-      if (ex && (cwd === ex || cwd.startsWith(`${ex}/`))) {
+      if (ex && (normalizedCwd === ex || normalizedCwd.startsWith(`${ex}/`))) {
         return true;
       }
     }
@@ -122,8 +132,49 @@ export function shouldSkipBootstrap(agent, config = {}) {
   return false;
 }
 
+/** Decide whether the current agent session should skip Aegis bootstrap injection. */
+export function shouldSkipBootstrap(agent, config = {}) {
+  if (!agent) return true;
+  const header = agent.session?.header;
+  const sessionId = String(agent.session?.id ?? header?.id ?? "");
+  const cwd = String(header?.cwd ?? agent.session?.cwd ?? "");
+  return isExcludedScope({ header, sessionId, cwd }, config);
+}
+
+/**
+ * Decide whether a `provider.list(options)` call should hide the Aegis catalog.
+ * Fails open (`false`) when the host passes no session or workspace context so
+ * global/UI skill listings remain intact.
+ */
+export function shouldSkipSkillList(options, config = {}) {
+  const agent = options?.agent;
+  const session = options?.session ?? agent?.session;
+  const header = session?.header ?? options?.header;
+  const sessionId = String(options?.sessionId ?? session?.id ?? header?.id ?? "");
+  const cwd = String(
+    options?.cwd ?? options?.workingDirectory ?? header?.cwd ?? session?.cwd ?? "",
+  );
+  if (!agent && !session && !header && !sessionId && !cwd) {
+    return false;
+  }
+  return isExcludedScope({ header, sessionId, cwd }, config);
+}
+
+/** Return an empty candidate result matching either array or `{ candidates, ... }` shapes. */
+export function emptySkillCandidates(result) {
+  if (Array.isArray(result)) return [];
+  if (result && Array.isArray(result.candidates)) {
+    return { ...result, candidates: [] };
+  }
+  return result;
+}
+
 /** Build the compact Aegis routing bootstrap block with complete DSH tool mappings. */
-export function buildBootstrap(body, { tddMode }) {
+export function buildBootstrap(body, { tddMode = "off", helperPath } = {}) {
+  const helperLine = helperPath
+    ? `\n- \`<aegis-workspace-helper>\` -> \`${helperPath}\` (pass \`--root <target-project-root>\`; use \`load_workspace_dependencies\` bundled Python if global \`python\` is absent)`
+    : "";
+
   return `<${BOOTSTRAP_MARKER}>
 You have Aegis.
 
@@ -136,9 +187,10 @@ ${body.trim()}
 **Tool Mapping for DeepSeek Harness:**
 - \`Skill\` tool -> DeepSeek Harness's native \`skill\` tool
 - \`TodoWrite\` / checklist tracking -> \`todo_write\`
-- \`Task tool (general-purpose)\` / subagent dispatch -> \`subagent\`, \`subagent_fork\`, or \`workflow\`
+- \`Task tool (general-purpose)\` / independent implementer or reviewer -> \`subagent\` (fresh isolated context; do NOT use \`subagent_fork\` for independent review/implementation). Scripted parallel fan-out -> \`workflow\`; context-inheriting continuation -> \`subagent_fork\`
 - \`AskUserQuestion\` -> \`ask_user_question\`
-- \`Read\`, \`Write\`, \`Edit\`, \`Grep\`, \`Glob\`, and shell references -> the active DSH profile equivalents (\`ops_inspect_local_file\`, \`write\`, \`edit\`, \`ops_grep\`, \`ops_glob\`, \`ops_bash\`, plus \`codegraph_explore\` / \`lsp_*\` when applicable)
+- Long-running multi-round objective loop -> \`create_goal\` / \`get_goal\` / \`update_goal\` (pairs with \`long-task-continuation\`)${helperLine}
+- \`Read\`, \`Write\`, \`Edit\`, \`Grep\`, \`Glob\`, and shell references -> active DSH equivalents (\`ops_inspect_local_file\`, \`write\`, \`edit\`, \`ops_grep\`, \`ops_glob\`, \`ops_bash\`, plus \`codegraph_explore\` / \`lsp_*\` when applicable; full DSH boundaries in \`using-aegis/references/dsh-tools.md\`)
 </${BOOTSTRAP_MARKER}>`;
 }
 
@@ -161,12 +213,21 @@ export function filterSkillCandidates(result, excludedSet) {
 /** Install the Aegis routing prompt into DSH static `systemPrompt.section` for KV-cache stability. */
 export function installBootstrap(
   ctx,
-  { skillsRoot, homeDir = os.homedir(), config = {} },
+  { skillsRoot, helperPath, homeDir = os.homedir(), config = {} },
 ) {
   const effective = readAegisConfig(homeDir, config);
   if (effective.activationMode === "explicit") return null;
 
-  const bootstrap = buildBootstrap(readUsingAegisBody(skillsRoot), effective);
+  const fullBody = readUsingAegisBody(skillsRoot);
+  const body =
+    config.compactBootstrap === false ? fullBody : COMPACT_HOT_PATH_BODY;
+  const resolvedHelper = (
+    helperPath ?? path.resolve(skillsRoot, "..", "scripts", "aegis-workspace.py")
+  ).replace(/\\/g, "/");
+  const bootstrap = buildBootstrap(body, {
+    ...effective,
+    helperPath: resolvedHelper,
+  });
   const order = Number.isFinite(config.sectionOrder) ? config.sectionOrder : 950;
 
   return ctx.systemPrompt.section({
