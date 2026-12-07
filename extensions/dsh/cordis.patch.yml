@@ -1,0 +1,4 @@
+# DSH bundle layer for Aegis Method Pack (DSH-tuned fork).
+- insert:
+    - id: aegis-method-pack
+      name: 'aegis/extensions/dsh/index.js'

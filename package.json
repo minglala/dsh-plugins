@@ -1,0 +1,51 @@
+{
+  "name": "aegis",
+  "version": "2.17.0-dsh.1",
+  "description": "DSH-focused fork of Aegis Method Pack (based on GanyuanRan/Aegis 2.17.0): static systemPrompt.section routing, session/workspace filtering, configurable skill catalog exclusion, and full DSH tool mappings.",
+  "license": "MIT",
+  "author": "minglala",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/minglala/dsh-plugins.git",
+    "directory": "packages/aegis"
+  },
+  "homepage": "https://github.com/minglala/dsh-plugins/tree/main/packages/aegis",
+  "type": "module",
+  "main": "./extensions/dsh/index.js",
+  "keywords": [
+    "aegis",
+    "agent-skills",
+    "method-pack",
+    "dsh-plugin",
+    "deepseek-harness"
+  ],
+  "scripts": {
+    "check": "node --check extensions/dsh/bootstrap.js && node --check extensions/dsh/index.js",
+    "test": "node --test test/dsh-adapter.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./extensions/dsh/cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-agent": ">=0.1.0-rc.6",
+    "@deepseek-ai/dsh-llm": ">=0.1.0-rc.6",
+    "@deepseek-ai/dsh-skill-filesystem": ">=0.1.0-rc.6",
+    "@deepseek-ai/schemastery": "^3.18.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-agent": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-skill-filesystem": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  }
+}
