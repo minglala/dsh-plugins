@@ -9,6 +9,7 @@ import {
   BOOTSTRAP_MARKER,
   filterSkillCandidates,
   installBootstrap,
+  normalizeFsPath,
   readAegisConfig,
   shouldSkipBootstrap,
 } from "../extensions/dsh/bootstrap.js";
@@ -224,4 +225,61 @@ test("readAegisConfig respects overrides > env > config.toml > defaults", () => 
     else process.env.AEGIS_TDD_MODE = prevTdd;
     fs.rmSync(tempHome, { recursive: true, force: true });
   }
+});
+
+test("normalizeFsPath collapses repeated separators so config typos cannot silently defeat exclusion", () => {
+  const B = String.fromCharCode(92);
+  const realCwd = `C:${B}Users${B}minglala${B}Documents${B}AiWorkSpace${B}QQ`;
+  const canonical = "C:/Users/minglala/Documents/AiWorkSpace/QQ";
+
+  // Every spelling of the same directory must normalize identically.
+  const variants = [
+    canonical,
+    `${canonical}/`,
+    `${canonical}//`,
+    `C:/Users/minglala//Documents/AiWorkSpace/QQ`,
+    `C:${B}${B}Users${B}${B}minglala${B}${B}Documents${B}${B}AiWorkSpace${B}${B}QQ`,
+    realCwd,
+  ];
+  const normalized = variants.map((v) => normalizeFsPath(v));
+  const expected = normalizeFsPath(canonical);
+  for (let i = 0; i < variants.length; i++) {
+    assert.equal(
+      normalized[i],
+      expected,
+      `variant ${JSON.stringify(variants[i])} normalized to ${JSON.stringify(normalized[i])}, expected ${JSON.stringify(expected)}`,
+    );
+  }
+
+  // Idempotence: normalizing an already-normalized path must be a no-op.
+  assert.equal(normalizeFsPath(expected), expected);
+
+  // The exclusion must still fire when the config carries a doubled-backslash path.
+  const doubledCfg = `C:${B}${B}Users${B}${B}minglala${B}${B}Documents${B}${B}AiWorkSpace${B}${B}QQ`;
+  assert.equal(
+    shouldSkipBootstrap(
+      { session: { id: "session-typo", header: { cwd: realCwd } } },
+      { excludeWorkspaces: [doubledCfg] },
+    ),
+    true,
+    "doubled-backslash config must still exclude the workspace",
+  );
+  assert.equal(
+    shouldSkipBootstrap(
+      { session: { id: "session-slash", header: { cwd: realCwd } } },
+      { excludeWorkspaces: ["C:/Users/minglala//Documents/AiWorkSpace/QQ"] },
+    ),
+    true,
+    "redundant-slash config must still exclude the workspace",
+  );
+
+  // Sibling directories must still not match after collapsing.
+  assert.equal(
+    shouldSkipBootstrap(
+      { session: { id: "session-sibling", header: { cwd: `C:${B}Users${B}minglala${B}Documents${B}AiWorkSpace${B}QQ2` } } },
+      { excludeWorkspaces: [canonical] },
+    ),
+    false,
+    "sibling QQ2 must not be excluded by the QQ rule",
+  );
 });

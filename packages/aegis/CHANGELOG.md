@@ -2,6 +2,14 @@
 
 本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
 
+## [2.17.0-dsh.2] - 2026-12-08
+
+### Fixed
+
+- **`normalizeFsPath` 折叠冗余分隔符**：修复 `excludeWorkspaces` 在配置写法不规范时**静默失效**的问题。此前若用户在 `cordis.patch.yml` 中把路径写成双反斜杠（`C:\\Users\\...`）或含多余斜杠（`C:/a//b`），归一化结果会残留连续分隔符（`c://users//...`），与真实 `header.cwd`（`c:/users/...`）永不相等，导致目标工作区**不被排除且无任何报错**。现统一折叠为单分隔符，并保留 UNC 前缀的 `//` 以区别于盘符路径。
+  - 影响范围：仅修正不规范输入的匹配结果；对规范路径在 714 个真实会话上 **A/B 对比零行为差异**。
+  - 回归覆盖：[test/dsh-adapter.test.mjs](test/dsh-adapter.test.mjs) 新增用例，校验 6 种等价写法归一化一致、归一化幂等、配置错写仍能排除，以及同级目录（`QQ` vs `QQ2`）不被误杀。
+
 ## [2.17.0-dsh.1] - 2026-12-08
 
 ### Changed

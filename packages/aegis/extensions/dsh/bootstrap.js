@@ -73,7 +73,15 @@ export function normalizeFsPath(p) {
   if (typeof p !== "string") return "";
   const trimmed = p.trim();
   if (!trimmed) return "";
-  let normalized = trimmed.replace(/\\/g, "/");
+  const isUnc = /^[\\/]{2}/.test(trimmed);
+  let normalized = trimmed
+    .replace(/[\\/]+/g, "/")
+    // Collapse redundant separators so config typos (doubled backslashes,
+    // "C:/a//b") cannot silently defeat workspace exclusion. A UNC prefix
+    // keeps its leading "//" so it stays distinguishable from a drive path.
+    .replace(/\/{2,}/g, "/");
+  if (isUnc) normalized = `/${normalized}`;
+
   if (normalized.length > 1) {
     normalized = normalized.replace(/\/+$/, "");
   }
