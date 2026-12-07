@@ -9,6 +9,7 @@ Personal [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (ds
 | 包 | 版本 | 说明 |
 | --- | --- | --- |
 | [`dsh-jev-verify`](packages/dsh-jev-verify) | 0.9.1 | Jev（TypeSafe System One）判定模型接入：7 个工具 + 自动护栏 + 用量面板。**含跨进程刷新修复。** |
+| [`aegis`](packages/aegis) | 2.17.0-dsh.1 | Aegis Method Pack 的 DSH 专用裁剪调优版：静态 `systemPrompt.section` 路由、非编码/子会话过滤、目录裁剪与 DSH 工具映射。 |
 
 ## 结构
 
@@ -19,11 +20,16 @@ packages/
     client/              # 浏览器端注入
     bench/               # 基准与端到端脚本
     docs/                # 证据与截图
+  aegis/                 # Aegis DSH 专用分叉包（无构建步骤）
+    extensions/dsh/      # DSH Cordis 适配器与路由引导
+    skills/              # 23 个核心方法论技能
+    scripts/             # aegis-doctor.py 与工作区脚本
+    test/                # DSH 适配器单元测试
 ```
 
 ## 开发约定
 
-- **无构建**：`lib/` 是可直接运行的 ESM，改完即生效（需重启 DSH 进程）。
+- **无构建**：`lib/` / `extensions/` 是可直接运行的 ESM，改完即生效（需重启 DSH 进程）。
 - **本地联调**：把 `packages/<name>` 软链或复制到
   `~/.dsh/profiles/<profile>/node_modules/<name>`，在
   `cordis.patch.yml` 里按包内 `cordis.patch.yml` 的写法插入。
@@ -31,5 +37,6 @@ packages/
 
 ## 来源与许可
 
-`dsh-jev-verify` 源自 [xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify)（MIT）。
+- `dsh-jev-verify` 源自 [xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify)（MIT）。
+- `aegis` 源自 [GanyuanRan/Aegis](https://github.com/GanyuanRan/Aegis)（MIT）。
 本仓库保留原始 `LICENSE` 与版权声明，修改部分见各包的 `CHANGELOG.md`。
