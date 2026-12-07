@@ -307,7 +307,7 @@ do not turn the gap into implementation tasks.
 **Existence Check:** Before recommending an approach that adds a new owner,
 skill, artifact, host adapter, fallback, compatibility path, workflow step, or
 benchmark metric, check whether it needs to exist. Use
-`docs/current/AEGIS_MINIMALITY_REFERENCE.md` as the reference. Do not force this
+`using-aegis/references/minimality-reference.md` as the reference. Do not force this
 onto ordinary feature design that reuses existing owners and artifacts.
 
 ```text

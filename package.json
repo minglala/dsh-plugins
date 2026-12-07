@@ -1,6 +1,6 @@
 {
   "name": "aegis",
-  "version": "2.17.0-dsh.2",
+  "version": "2.17.0-dsh.3",
   "description": "DSH-focused fork of Aegis Method Pack (based on GanyuanRan/Aegis 2.17.0): static systemPrompt.section routing, session/workspace filtering, configurable skill catalog exclusion, and full DSH tool mappings.",
   "license": "MIT",
   "author": "minglala",

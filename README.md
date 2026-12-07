@@ -4,12 +4,12 @@ DeepSeek Harness（DSH）专用精简与调优分叉版，基于 [GanyuanRan/Aeg
 
 ## 相对上游的核心改进
 
-1. **静态系统提示注入**：通过 `ctx.systemPrompt.section` 挂载 `aegis-routing`（默认 `order: 950`），替代 `systemPrompt.context`，避免宿主重启或动态上下文变化时在对话历史中重复追加 `<AEGIS_DSH_ROUTING_BOOTSTRAP>`。
-2. **会话与工作区作用域过滤**：除 `origin === "subagent"` 外，自动跳过 `parentSession`、`delegationDepth > 0`、`excludeSessionPrefixes`（默认 `msgw-`、`mnemon-`）以及 `excludeWorkspaces` 命中的非编码/IM 网关会话。
-3. **Skill 目录裁剪与去重**：`auto` 模式下默认隐藏已内联的 `using-aegis` 及无 DSH Desktop 更新能力的 `update-aegis`（23 → 21 项），并支持通过 `excludeSkills` 自定义裁剪。
-4. **完整 DSH 工具映射**：补齐 `TodoWrite → todo_write`、`Task tool → subagent / subagent_fork / workflow`、`AskUserQuestion → ask_user_question` 及常用文件/搜索/命令映射。
-5. **Cordis 配置驱动**：支持直接在 profile 的 `cordis.patch.yml` 中配置 `aegis-method-pack`，无需修改包内源码。
-6. **体积精简**：剔除非 DSH 宿主适配文件与测试/图片等冗余资产（包体从约 7.7MB 降至约 610KB）。
+1. **静态精简系统提示注入（KV Cache 友好）**：通过 `ctx.systemPrompt.section` 挂载 `aegis-routing`（默认 `order: 950`），替代 `systemPrompt.context`，避免宿主重启或动态上下文变化时在对话历史中重复追加 `<AEGIS_DSH_ROUTING_BOOTSTRAP>`；默认开启 `compactBootstrap: true`（保留完整路由与 `Route: fast-path` 契约，体积缩减约 42%）。
+2. **会话与技能目录双重隔离**：除 `origin === "subagent"` 外，自动跳过 `parentSession`、`delegationDepth > 0`、`excludeSessionPrefixes`（默认 `msgw-`、`mnemon-`）以及 `excludeWorkspaces` 命中的非编码/IM 网关会话；开启 `filterSkillsInExcludedSessions: true` 时在对应会话的技能列表中同样隐藏目录（无上下文调用时 fail-open）。
+3. **Skill 目录裁剪与引用闭环**：`auto` 模式下默认隐藏已内联的 `using-aegis` 及维护技能 `update-aegis`（23 → 21 项），支持通过 `excludeSkills` 自定义裁剪；补齐 `dsh-tools.md`、`minimality-reference.md`、`adr-backfill-reference.md`，消除悬空 `docs/current/*` 引用。
+4. **完整 DSH 工具与路径映射**：直注 `<aegis-workspace-helper>`（`scripts/aegis-workspace.py`）真实路径，明确区分 `subagent`（独立实现/审查干净上下文）、`workflow` 与 `subagent_fork`，补全 `todo_write`、`ask_user_question`、`create_goal`/`update_goal` 及文件/代码图谱/LSP 映射。
+5. **Cordis 配置与四级回退**：支持直接在 `cordis.patch.yml` 中配置 `aegis-method-pack`；省略 `activationMode` / `tddMode` 时按 `cordis.patch.yml > AEGIS_* 环境变量 > ~/.config/aegis/config.toml > 默认值` 生效。
+6. **DSH 专精维护与体积精简**：剔除非 DSH 宿主适配文件及冗余参考（包体约 610KB），`aegis-doctor.py` 支持 `--host-profile dsh` 校验 profile 注册状态。
 
 ## 安装
 
@@ -33,8 +33,11 @@ cd "$HOME/.dsh/profiles/desktop"
 ```yaml
 - id: aegis-method-pack
   config:
-    activationMode: auto # auto | explicit
-    tddMode: off         # off | auto
+    # 省略 activationMode / tddMode 时自动回退到 AEGIS_* 环境变量或 ~/.config/aegis/config.toml
+    # activationMode: auto # auto | explicit
+    # tddMode: off         # off | auto
+    compactBootstrap: true
+    filterSkillsInExcludedSessions: true
     sectionOrder: 950
     hideUsingAegisInAuto: true
     excludeSkills:
@@ -52,6 +55,7 @@ cd "$HOME/.dsh/profiles/desktop"
 npm run check
 npm test
 python scripts/aegis-doctor.py --json
+python scripts/aegis-doctor.py --json --host-profile dsh
 ```
 
 ## 来源与许可

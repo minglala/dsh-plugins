@@ -185,7 +185,7 @@ Minimality Check:
 ```
 
 For a new non-ordinary repair surface, run the `Existence Check` in
-`docs/current/AEGIS_MINIMALITY_REFERENCE.md`.
+`using-aegis/references/minimality-reference.md`.
 
 ```text
 Pre-Edit Complexity Check:

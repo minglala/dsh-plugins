@@ -171,7 +171,7 @@ Do not load references merely to announce a route or describe a Planless slice.
 | Evidence trigger | Exact section and required action |
 | --- | --- |
 | Specific baseline acknowledgement needs structure, or requirement readiness is incomplete/disputed | `## Baseline And Requirement Detail`; retain the task-blocking Requirement Ready Check above |
-| A new surface or new owner is proposed | `## New-Surface And Architecture Detail`; run `Existence Check` and `docs/current/AEGIS_MINIMALITY_REFERENCE.md` before tasks, reusing an existing owner when sufficient |
+| A new surface or new owner is proposed | `## New-Surface And Architecture Detail`; run `Existence Check` and `using-aegis/references/minimality-reference.md` before tasks, reusing an existing owner when sufficient |
 | Owner/contract, responsibility overlap, higher-level simplification, fallback or retirement remains risky | `## New-Surface And Architecture Detail`; use `Architecture Integrity Lens` and `first-principles-review` before decomposition |
 | Material file-size, mixed-owner, add-in-place, adapter, fallback or shared-core complexity pressure appears | `## Complexity Detail`; use `Plan-Time Complexity Check` and `Complexity Budget`. An over-budget result must change the boundary, add governance work, or stop for follow-up |
 | Long-running, handoff-prone, subagent-driven, high-risk architecture/contract/compatibility/retirement handoff | `## Execution Readiness Detail`; expand the existing plan inputs into the auditable readiness view |

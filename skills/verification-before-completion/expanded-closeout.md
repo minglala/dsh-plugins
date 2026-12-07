@@ -56,9 +56,7 @@ structure, not evidence sufficiency, semantic correctness, or completion.
 
 ## Baseline and ADR Closure
 
-For product/requirement or durable architecture work, use
-`docs/current/AEGIS_PROCESS_BASELINE.md` §4 (Baseline Roles and Alignment).
-For skill-only installs without current docs, use the project's confirmed
+For product/requirement or durable architecture work, use the project's confirmed
 requirement and architecture owners with these portable definitions: Design
 Defect means the baseline itself is wrong; Implementation Drift means work
 deviated from a confirmed correct baseline. Correct the wrong owner, never
@@ -76,7 +74,7 @@ Baseline Alignment:
 second default card.
 
 For completed medium/high durable architecture work, run `ADR Backfill Check`
-against `docs/current/AEGIS_ADR_AUTO_BACKFILL.md`. If the action is create,
+against `using-aegis/references/adr-backfill-reference.md`. If the action is create,
 amend, supersede, or baseline sync is needed/unknown, use
 `recording-architecture-decisions` before the final claim.
 

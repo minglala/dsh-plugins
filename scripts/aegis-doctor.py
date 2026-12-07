@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Verify an installed Aegis Method Pack.
+"""Verify an installed Aegis Method Pack for DeepSeek Harness (DSH).
 
-The doctor checks skill discovery surfaces and project workspace support without
-writing a live docs/aegis workspace into the Aegis Method Pack repository.
+The doctor checks skill discovery surfaces, DSH adapter assets, and project
+workspace support without writing a live docs/aegis workspace into the method
+pack repository.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 
@@ -51,8 +51,7 @@ TRIGGER_HEALTH_LAYERS = (
     "false-positive over-triggering",
 )
 
-KIMI_AUTO_PROFILE = "kimi-code-auto"
-KIMI_EXPLICIT_PROFILE = "kimi-code-explicit"
+DSH_PROFILE = "dsh"
 
 
 class DoctorError(Exception):
@@ -92,190 +91,8 @@ def default_config_path() -> Path:
     return Path.home() / ".config" / "aegis" / "config.toml"
 
 
-AGENTS_MD_BEGIN = "<!-- AEGIS-ROUTING-BEGIN -->"
-AGENTS_MD_END = "<!-- AEGIS-ROUTING-END -->"
-AGENTS_MD_ROUTING_FEATURE = "已安装 Aegis 时"
-AGENTS_MD_EXPLICIT_CONTENT = (
-    "已安装 Aegis 时：仅在用户显式调用 Aegis 或点名具体 Aegis skill 时"
-    "加载对应 skill 或 workflow；简单任务直接 fast-path，"
-    "不列清单、不写文档、不做仪式。"
-)
-AGENTS_MD_AUTO_CONTENT = (
-    "已安装 Aegis 时：\n\n"
-    "- 每轮开始先判断是否有相关 Aegis skill；匹配时加载并遵循该 skill\n"
-    "- 复杂、诊断、架构、重构、contract、跨模块变更默认走 Aegis 对应 workflow\n"
-    "- Aegis skill 是方法层执行纪律，不是项目事实 source of truth，也不是 runtime authority"
-)
-
-
-def agents_md_profile_content(
-    activation_mode: str,
-    tdd_mode: str,
-    original_routing_block: str,
-) -> str:
-    routing = (
-        AGENTS_MD_EXPLICIT_CONTENT
-        if activation_mode == "explicit"
-        else original_routing_block.rstrip()
-    )
-    tdd_projection = (
-        f"Aegis TDD mode: {tdd_mode}. "
-        "off selects skipped unless strict is explicitly requested while preserving "
-        "proportional verification; auto requires strict for any behavior, bugfix, shared/core, "
-        "contract, persistence, permission, migration, producer/consumer, or "
-        "meaningful regression signal. Missing explicit TDD wording is never "
-        "auto-light evidence."
-    )
-    return f"{routing}\n\n{tdd_projection}"
-
-
-def default_agents_md_path() -> Path:
-    return Path.home() / ".codex" / "AGENTS.md"
-
-
-def agents_md_state_path() -> Path:
-    return Path.home() / ".config" / "aegis" / "agents-md-state.json"
-
-
-def read_agents_md_state(path: Path) -> dict[str, object]:
-    if not path.is_file():
-        return {}
-    return load_json_object(path, "agents-md state")
-
-
-def write_agents_md_state(path: Path, state: dict[str, object]) -> None:
-    write_text_lf(path, json.dumps(state, indent=2, ensure_ascii=False) + "\n")
-
-
-def agents_md_block_bounds(text: str) -> tuple[int, int]:
-    start = text.find(AGENTS_MD_BEGIN)
-    if start < 0:
-        return -1, -1
-    end = text.find(AGENTS_MD_END, start)
-    if end < 0:
-        raise DoctorError("AGENTS.md has AEGIS-ROUTING-BEGIN without AEGIS-ROUTING-END")
-    end += len(AGENTS_MD_END)
-    if text.startswith("\r\n", end):
-        end += 2
-    elif text.startswith("\n", end):
-        end += 1
-    return start, end
-
-
-def agents_md_wrap(content: str) -> str:
-    return f"{AGENTS_MD_BEGIN}\n{content.rstrip()}\n{AGENTS_MD_END}\n"
-
-
-def agents_md_routing_bounds(text: str, feature_idx: int) -> tuple[int, int]:
-    start = text.rfind("\n", 0, feature_idx) + 1
-    end = start
-    while end < len(text):
-        nl = text.find("\n", end)
-        if nl == -1:
-            end = len(text)
-            break
-        line = text[end:nl]
-        if line.startswith("#"):
-            break
-        end = nl + 1
-    if end - start > 4000:
-        raise DoctorError(
-            "AGENTS.md routing paragraph is unexpectedly large; "
-            "restore from backup and manage manually"
-        )
-    return start, end
-
-
-def apply_agents_md(
-    activation_mode: str,
-    tdd_mode: str,
-    path: Path,
-    state_path: Path,
-) -> dict[str, object]:
-    """Manage the Aegis routing block in the Codex user AGENTS.md.
-
-    Migration on first use, then block replacement only. Raises DoctorError
-    before any write on failure so the caller keeps config write atomic.
-    """
-    original = path.read_text(encoding="utf-8") if path.is_file() else ""
-    state = read_agents_md_state(state_path)
-    start, end = agents_md_block_bounds(original)
-
-    if start < 0:
-        feature_idx = original.find(AGENTS_MD_ROUTING_FEATURE)
-        if not original:
-            auto_content = AGENTS_MD_AUTO_CONTENT
-            new_text = agents_md_wrap(auto_content)
-            state["original_routing_block"] = auto_content
-        elif feature_idx < 0:
-            auto_content = AGENTS_MD_AUTO_CONTENT
-            block_text = agents_md_wrap(auto_content)
-            new_text = original.rstrip() + "\n\n" + block_text + "\n"
-            state["original_routing_block"] = auto_content
-        else:
-            block_start, block_end = agents_md_routing_bounds(original, feature_idx)
-            auto_content = original[block_start:block_end].strip("\n")
-            block_text = agents_md_wrap(auto_content)
-            new_text = original[:block_start] + block_text + original[block_end:]
-            state["original_routing_block"] = auto_content
-        backup_path = None
-        if original:
-            backup_path = path.with_name(f"{path.name}.bak-aegis-{int(time.time())}")
-            backup_path.write_text(original, encoding="utf-8")
-        state["agents_md_path"] = path.as_posix()
-        state["backup"] = backup_path.as_posix() if backup_path else None
-        write_agents_md_state(state_path, state)
-        original = new_text
-        start, end = agents_md_block_bounds(original)
-        migrated = True
-    else:
-        migrated = False
-
-    original_routing_block = state.get("original_routing_block")
-    if not isinstance(original_routing_block, str) or not original_routing_block.strip():
-        raise DoctorError(
-            "AGENTS.md routing block exists but agents-md state has no original text; "
-            "restore from backup or manage manually"
-        )
-    inner = agents_md_profile_content(
-        activation_mode,
-        tdd_mode,
-        original_routing_block,
-    )
-    new_text = original[:start] + agents_md_wrap(inner) + original[end:]
-    if "\r\n" in original:
-        new_text = new_text.replace("\n", "\r\n")
-    write_text_lf(path, new_text)
-    return {
-        "agentsMd": "updated",
-        "activationMode": activation_mode,
-        "tddMode": tdd_mode,
-        "migrated": migrated,
-        "backup": state.get("backup"),
-        "reason": None,
-    }
-
-
-def resolve_kimi_home(value: str | None) -> Path:
-    configured = value or os.environ.get("KIMI_CODE_HOME")
-    if configured:
-        return Path(configured).expanduser().resolve()
-    return (Path.home() / ".kimi-code").resolve()
-
-
-def load_kimi_installed_file(kimi_home: Path) -> dict[str, object]:
-    installed_path = kimi_home / "plugins" / "installed.json"
-    if not installed_path.is_file():
-        return {"version": 1, "plugins": []}
-    try:
-        data = json.loads(installed_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise DoctorError(f"cannot parse Kimi plugin registry {installed_path}: {exc}") from exc
-    if not isinstance(data, dict) or data.get("version") != 1:
-        raise DoctorError(f"Kimi plugin registry must use version 1: {installed_path}")
-    if not isinstance(data.get("plugins"), list):
-        raise DoctorError(f"Kimi plugin registry must contain a plugins list: {installed_path}")
-    return data
+def default_dsh_profile_dir() -> Path:
+    return Path.home() / ".dsh" / "profiles" / "desktop"
 
 
 def load_json_object(path: Path, label: str) -> dict[str, object]:
@@ -288,129 +105,41 @@ def load_json_object(path: Path, label: str) -> dict[str, object]:
     return data
 
 
-def validate_kimi_plugin_record(root: Path, kimi_home: Path) -> dict[str, object]:
-    installed = load_kimi_installed_file(kimi_home)
-    records = [
-        item
-        for item in installed["plugins"]  # type: ignore[index]
-        if isinstance(item, dict) and item.get("id") == "aegis"
-    ]
-    if len(records) != 1:
-        raise DoctorError(
-            "Kimi auto mode requires exactly one installed Aegis plugin; "
-            "run /plugins install https://github.com/GanyuanRan/Aegis and then /reload or /new"
-        )
-    record = records[0]
-    if record.get("enabled") is not True:
-        raise DoctorError("Kimi Aegis plugin is disabled; enable it with /plugins enable aegis")
-    record_root_value = record.get("root")
-    if not isinstance(record_root_value, str) or not record_root_value:
-        raise DoctorError("Kimi Aegis plugin record is missing its managed root")
-    record_root = Path(record_root_value).expanduser()
-    if not record_root.is_dir():
-        raise DoctorError(f"Kimi Aegis managed root is missing: {record_root}")
-    try:
-        if record_root.resolve() != root.resolve():
-            raise DoctorError(
-                "run aegis-doctor.py from Kimi's managed Aegis plugin root: "
-                f"{record_root.resolve()}"
-            )
-    except OSError as exc:
-        raise DoctorError(f"cannot resolve Kimi Aegis managed root: {exc}") from exc
+def validate_dsh_profile(profile_dir: Path) -> dict[str, object]:
+    if not profile_dir.is_dir():
+        raise DoctorError(f"DSH profile directory does not exist: {profile_dir}")
+    pkg_path = profile_dir / "package.json"
+    if not pkg_path.is_file():
+        raise DoctorError(f"DSH profile package.json is missing: {pkg_path}")
 
-    package = load_json_object(root / "package.json", "Aegis package metadata")
-    manifest = load_json_object(root / "kimi.plugin.json", "Kimi plugin manifest")
-    session_start = manifest.get("sessionStart")
-    if not isinstance(session_start, dict):
-        raise DoctorError("Kimi plugin manifest must define sessionStart")
-    if manifest.get("name") != "aegis":
-        raise DoctorError("Kimi plugin manifest name must be aegis")
-    if manifest.get("version") != package.get("version"):
+    package_data = load_json_object(pkg_path, "DSH profile package.json")
+    dsh_section = package_data.get("dsh")
+    profile_section = dsh_section.get("profile") if isinstance(dsh_section, dict) else None
+    bundles = profile_section.get("bundles") if isinstance(profile_section, dict) else None
+    deps = package_data.get("dependencies")
+
+    in_bundles = isinstance(bundles, list) and "aegis" in bundles
+    in_deps = isinstance(deps, dict) and "aegis" in deps
+    if not (in_bundles or in_deps):
         raise DoctorError(
-            "Kimi managed plugin version differs from the Aegis package version: "
-            f"{manifest.get('version')!r} != {package.get('version')!r}"
+            f'DSH profile does not register "aegis" in dsh.profile.bundles or dependencies: {pkg_path}'
         )
-    if manifest.get("skills") != "./skills/":
-        raise DoctorError("Kimi plugin manifest must expose the canonical ./skills/ tree")
-    if session_start.get("skill") != "using-aegis":
-        raise DoctorError("Kimi plugin manifest must load using-aegis at session start")
+
+    patch_path = profile_dir / "cordis.patch.yml"
+    patch_configured = False
+    if patch_path.is_file():
+        try:
+            patch_configured = "aegis-method-pack" in patch_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise DoctorError(f"cannot read {patch_path}: {exc}") from exc
 
     return {
-        "id": "aegis",
-        "enabled": True,
-        "source": record.get("source"),
-        "root": record_root.resolve().as_posix(),
-        "version": manifest.get("version"),
-        "sessionStartSkill": "using-aegis",
-    }
-
-
-def skill_frontmatter_name(path: Path) -> str | None:
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    if not lines or lines[0] != "---":
-        return None
-    for line in lines[1:]:
-        if line == "---":
-            return None
-        if line.startswith("name:"):
-            value = line.split(":", 1)[1].strip().strip('"').strip("'")
-            return value or None
-    return None
-
-
-def find_kimi_skill_collisions(root: Path, kimi_home: Path) -> list[Path]:
-    skills_root = root / "skills"
-    canonical_names = {
-        child.name
-        for child in skills_root.iterdir()
-        if child.is_dir() and (child / "SKILL.md").is_file()
-    }
-    collision_roots = (kimi_home / "skills", Path.home() / ".agents" / "skills")
-    collisions: list[Path] = []
-    for discovery_root in collision_roots:
-        for name in sorted(canonical_names):
-            candidate = discovery_root / name / "SKILL.md"
-            if candidate.is_file() and skill_frontmatter_name(candidate) == name:
-                collisions.append(candidate.parent)
-    return collisions
-
-
-def enabled_kimi_aegis_plugin(kimi_home: Path) -> bool:
-    installed = load_kimi_installed_file(kimi_home)
-    return any(
-        isinstance(item, dict) and item.get("id") == "aegis" and item.get("enabled") is True
-        for item in installed["plugins"]  # type: ignore[index]
-    )
-
-
-def validate_kimi_explicit_mode(
-    root: Path,
-    kimi_home: Path,
-    discovery_root: Path | None,
-) -> dict[str, object]:
-    if discovery_root is None:
-        raise DoctorError("Kimi explicit mode requires --discovery-root")
-    if enabled_kimi_aegis_plugin(kimi_home):
-        raise DoctorError(
-            "Kimi explicit mode conflicts with the enabled Aegis plugin; "
-            "disable it with /plugins disable aegis and then /reload or /new"
-        )
-    selected = discovery_root.expanduser().resolve()
-    alternate_collisions = [
-        path
-        for path in find_kimi_skill_collisions(root, kimi_home)
-        if path.parent.resolve() != selected
-    ]
-    if alternate_collisions:
-        joined = ", ".join(path.as_posix() for path in alternate_collisions)
-        raise DoctorError(f"Kimi explicit mode has multiple direct-child Aegis exposures: {joined}")
-    return {
-        "mode": "explicit",
-        "discoveryRoot": selected.as_posix(),
-        "pluginEnabled": False,
+        "profileDir": profile_dir.as_posix(),
+        "registeredInBundles": in_bundles,
+        "registeredInDependencies": in_deps,
+        "dependencySpec": deps.get("aegis") if isinstance(deps, dict) else None,
+        "cordisPatchExists": patch_path.is_file(),
+        "cordisPatchConfigured": patch_configured,
     }
 
 
@@ -556,23 +285,6 @@ def activation_mode_result(args: argparse.Namespace) -> dict[str, object]:
         raise DoctorError("activation-mode requires one of: auto, explicit")
     if not helper.is_file():
         raise DoctorError(f"Aegis workspace helper unavailable: {helper}")
-    agents_md: dict[str, object] = {"agentsMd": "skipped", "reason": "disabled"}
-    if not getattr(args, "no_agents_md", False):
-        agents_path = Path(args.agents_md).expanduser() if args.agents_md else default_agents_md_path()
-        if args.agents_md or agents_path.is_file():
-            state_path = (
-                Path(args.agents_md_state).expanduser()
-                if args.agents_md_state
-                else agents_md_state_path()
-            )
-            agents_md = apply_agents_md(
-                mode,
-                existing_tdd_mode(config_path),
-                agents_path,
-                state_path,
-            )
-        else:
-            agents_md = {"agentsMd": "skipped", "reason": "no-agents-md-file"}
     write_config(config_path, root, helper, mode)
     return {
         "ok": True,
@@ -581,13 +293,10 @@ def activation_mode_result(args: argparse.Namespace) -> dict[str, object]:
         "configPath": config_path.as_posix(),
         "methodPackRoot": root.as_posix(),
         "workspaceHelper": helper.as_posix(),
-        "agentsMd": agents_md.get("agentsMd"),
-        "agentsMdReason": agents_md.get("reason"),
-        "agentsMdBackup": agents_md.get("backup"),
         "restartRequired": True,
         "note": (
-            "Activation mode is read by host bootstrap/profile setup. "
-            "Restart or start a new host session for the change to take effect."
+            "Activation mode is read by DSH bootstrap/profile setup (unless overridden in "
+            "cordis.patch.yml). Restart DSH for the change to take effect."
         ),
     }
 
@@ -601,23 +310,6 @@ def tdd_mode_result(args: argparse.Namespace) -> dict[str, object]:
         raise DoctorError("tdd-mode requires one of: auto, off")
     if not helper.is_file():
         raise DoctorError(f"Aegis workspace helper unavailable: {helper}")
-    agents_md: dict[str, object] = {"agentsMd": "skipped", "reason": "disabled"}
-    if not getattr(args, "no_agents_md", False):
-        agents_path = Path(args.agents_md).expanduser() if args.agents_md else default_agents_md_path()
-        if args.agents_md or agents_path.is_file():
-            state_path = (
-                Path(args.agents_md_state).expanduser()
-                if args.agents_md_state
-                else agents_md_state_path()
-            )
-            agents_md = apply_agents_md(
-                existing_activation_mode(config_path),
-                mode,
-                agents_path,
-                state_path,
-            )
-        else:
-            agents_md = {"agentsMd": "skipped", "reason": "no-agents-md-file"}
     write_config(config_path, root, helper, tdd_mode=mode)
     return {
         "ok": True,
@@ -626,9 +318,6 @@ def tdd_mode_result(args: argparse.Namespace) -> dict[str, object]:
         "configPath": config_path.as_posix(),
         "methodPackRoot": root.as_posix(),
         "workspaceHelper": helper.as_posix(),
-        "agentsMd": agents_md.get("agentsMd"),
-        "agentsMdReason": agents_md.get("reason"),
-        "agentsMdBackup": agents_md.get("backup"),
         "restartRequired": True,
         "note": (
             "TDD mode controls automatic test-first discipline only; "
@@ -677,19 +366,6 @@ def check_using_aegis_hot_path(path: Path) -> None:
     for pattern in STALE_USING_AEGIS_PATTERNS:
         if pattern.lower() in folded:
             raise DoctorError(f"using-aegis hot path contains stale pattern: {pattern}")
-
-
-def check_discovery_root(discovery_root: Path, skills: Path) -> None:
-    if not discovery_root.is_dir():
-        raise DoctorError(f"discovery root is not a directory: {discovery_root}")
-    try:
-        if discovery_root.resolve() != skills.resolve():
-            raise DoctorError(
-                "discovery root does not resolve to this method pack's skills directory: "
-                f"{discovery_root} != {skills}"
-            )
-    except OSError as exc:
-        raise DoctorError(f"cannot resolve discovery root: {exc}") from exc
 
 
 def classify_discovery_root(
@@ -766,6 +442,9 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
     root = method_pack_root()
     skills = root / "skills"
     helper = root / "scripts" / "aegis-workspace.py"
+    dsh_dir = root / "extensions" / "dsh"
+    discipline_ref = skills / "using-aegis" / "references" / "skill-discipline.md"
+    dsh_tools_ref = skills / "using-aegis" / "references" / "dsh-tools.md"
     config_path = Path(args.config).expanduser() if args.config else default_config_path()
 
     checks: list[dict[str, object]] = []
@@ -784,6 +463,16 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
             str(skills / skill / "SKILL.md"),
         )
     record("workspace-helper", helper.is_file(), str(helper))
+    record(
+        "dsh-adapter-entry",
+        (dsh_dir / "index.js").is_file()
+        and (dsh_dir / "bootstrap.js").is_file()
+        and (dsh_dir / "cordis.patch.yml").is_file(),
+        str(dsh_dir),
+    )
+    record("trigger-health-reference", discipline_ref.is_file(), str(discipline_ref))
+    record("dsh-tools-reference", dsh_tools_ref.is_file(), str(dsh_tools_ref))
+
     check_using_aegis_hot_path(skills / "using-aegis" / "SKILL.md")
     checks.append(
         {
@@ -792,6 +481,8 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
             "detail": "current hot path patterns present and stale patterns absent",
         }
     )
+
+    discovery_result: dict[str, str] = {}
     if args.discovery_root:
         discovery_root = Path(args.discovery_root).expanduser()
         discovery_result = classify_discovery_root(
@@ -818,53 +509,25 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
         )
 
     host_profile_result: dict[str, object] | None = None
-    if args.host_profile:
-        kimi_home = resolve_kimi_home(args.kimi_home)
-        if args.host_profile == KIMI_AUTO_PROFILE:
-            if args.discovery_root:
-                raise DoctorError("Kimi auto mode must not use a direct-child --discovery-root")
-            plugin = validate_kimi_plugin_record(root, kimi_home)
-            collisions = find_kimi_skill_collisions(root, kimi_home)
-            if collisions:
-                joined = ", ".join(path.as_posix() for path in collisions)
-                raise DoctorError(
-                    "Kimi auto mode found duplicate direct-child Aegis exposure: "
-                    f"{joined}. Disable/remove the plugin to keep explicit mode, or remove only "
-                    "generated Aegis exposure after independently confirming ownership."
-                )
-            host_profile_result = {
-                "hostProfile": KIMI_AUTO_PROFILE,
-                "plugin": plugin,
-                "duplicateExposureStatus": "none",
-                "restartRequired": True,
+    if args.host_profile == DSH_PROFILE:
+        profile_dir = (
+            Path(args.dsh_profile_dir).expanduser().resolve()
+            if args.dsh_profile_dir
+            else default_dsh_profile_dir().resolve()
+        )
+        dsh_profile = validate_dsh_profile(profile_dir)
+        checks.append(
+            {
+                "name": "dsh-profile-registration",
+                "ok": True,
+                "detail": profile_dir.as_posix(),
             }
-            checks.append(
-                {
-                    "name": "kimi-plugin-auto-route",
-                    "ok": True,
-                    "detail": "enabled Aegis plugin with using-aegis session start",
-                }
-            )
-        else:
-            explicit = validate_kimi_explicit_mode(
-                root,
-                kimi_home,
-                Path(args.discovery_root) if args.discovery_root else None,
-            )
-            host_profile_result = {
-                "hostProfile": KIMI_EXPLICIT_PROFILE,
-                "plugin": {"enabled": False},
-                "explicit": explicit,
-                "duplicateExposureStatus": "none",
-                "restartRequired": True,
-            }
-            checks.append(
-                {
-                    "name": "kimi-explicit-route",
-                    "ok": True,
-                    "detail": "direct-child exposure current and Aegis plugin disabled",
-                }
-            )
+        )
+        host_profile_result = {
+            "hostProfile": DSH_PROFILE,
+            "dshProfile": dsh_profile,
+        }
+
     record(
         "no-live-workspace-in-method-pack",
         not (root / "docs" / "aegis").exists(),
@@ -884,7 +547,7 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
         write_config(config_path, root, helper)
     status = config_status(config_path, root, helper)
 
-    result = {
+    result: dict[str, object] = {
         "ok": True,
         "command": "check",
         "methodPackRoot": root.as_posix(),
@@ -893,7 +556,7 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
         "configStatus": status,
         "tddMode": existing_tdd_mode(config_path),
         "triggerHealth": {
-            "baseline": (root / "docs" / "current" / "AEGIS_TRIGGER_HEALTH_BASELINE.md").as_posix(),
+            "baseline": discipline_ref.as_posix(),
             "layers": list(TRIGGER_HEALTH_LAYERS),
             "note": "If expected skills do not trigger, diagnose the trigger chain before broadening skill wording.",
         },
@@ -919,29 +582,13 @@ def print_text(result: dict[str, object]) -> None:
     if result.get("command") == "activation-mode":
         print(f"Aegis activation mode set to {result['activationMode']}.")
         print(f"Config path: {result['configPath']}")
-        agents_md = result.get("agentsMd")
-        if agents_md == "updated":
-            print("Codex AGENTS.md routing block updated.")
-            backup = result.get("agentsMdBackup")
-            if backup:
-                print(f"Backup: {backup}")
-        elif agents_md == "skipped" and result.get("agentsMdReason") != "disabled":
-            print(f"AGENTS.md management skipped ({result['agentsMdReason']}).")
-        print("Restart or start a new host session for the change to take effect.")
+        print("Restart DSH for the change to take effect.")
         return
 
     if result.get("command") == "tdd-mode":
         print(f"Aegis TDD mode set to {result['tddMode']}.")
         print(f"Config path: {result['configPath']}")
-        agents_md = result.get("agentsMd")
-        if agents_md == "updated":
-            print("Codex AGENTS.md TDD mode projection updated.")
-            backup = result.get("agentsMdBackup")
-            if backup:
-                print(f"Backup: {backup}")
-        elif agents_md == "skipped" and result.get("agentsMdReason") != "disabled":
-            print(f"AGENTS.md management skipped ({result['agentsMdReason']}).")
-        print("Restart or start a new host session for the change to take effect.")
+        print("Restart DSH for the change to take effect.")
         print("TDD mode controls automatic test-first discipline; verification-before-completion still applies.")
         return
 
@@ -955,9 +602,12 @@ def print_text(result: dict[str, object]) -> None:
         print(f"Discovery shape status: {result['discoveryShapeStatus']}")
         print(f"Compatibility exposure status: {result['compatibilityExposureStatus']}")
         print(f"Discovery name policy: {result['discoveryNamePolicy']}")
-    if result.get("hostProfile"):
+    if result.get("hostProfile") == DSH_PROFILE:
+        dsh_profile = result.get("dshProfile", {})
         print(f"Host profile: {result['hostProfile']}")
-        print(f"Duplicate exposure status: {result['duplicateExposureStatus']}")
+        if isinstance(dsh_profile, dict):
+            print(f"DSH profile dir: {dsh_profile.get('profileDir')}")
+            print(f"DSH cordis.patch.yml configured: {dsh_profile.get('cordisPatchConfigured')}")
     trigger_health = result.get("triggerHealth", {})
     if isinstance(trigger_health, dict):
         print(f"Trigger health baseline: {trigger_health.get('baseline')}")
@@ -969,7 +619,7 @@ def print_text(result: dict[str, object]) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Verify Aegis Method Pack skill and project workspace support."
+        description="Verify Aegis Method Pack skill, DSH adapter, and project workspace support."
     )
     parser.add_argument(
         "command",
@@ -997,25 +647,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--host-profile",
-        choices=(KIMI_AUTO_PROFILE, KIMI_EXPLICIT_PROFILE),
-        help="optional host-native verification profile",
+        choices=(DSH_PROFILE,),
+        help="optional host-native verification profile (dsh)",
     )
     parser.add_argument(
-        "--no-agents-md",
-        action="store_true",
-        help="skip Codex AGENTS.md routing-block management in activation-mode or tdd-mode",
-    )
-    parser.add_argument(
-        "--agents-md",
-        help="Codex AGENTS.md path for activation-mode or tdd-mode; defaults to ~/.codex/AGENTS.md",
-    )
-    parser.add_argument(
-        "--agents-md-state",
-        help="Aegis AGENTS.md state path; defaults to ~/.config/aegis/agents-md-state.json",
-    )
-    parser.add_argument(
-        "--kimi-home",
-        help="Kimi data root; defaults to KIMI_CODE_HOME or ~/.kimi-code",
+        "--dsh-profile-dir",
+        help="DSH profile directory to verify with --host-profile dsh (defaults to ~/.dsh/profiles/desktop)",
     )
     return parser
 
@@ -1024,14 +661,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        if args.no_agents_md and (args.agents_md or args.agents_md_state):
-            raise DoctorError("--no-agents-md cannot be combined with --agents-md or --agents-md-state")
-        if args.command not in {"activation-mode", "tdd-mode"} and (
-            args.no_agents_md or args.agents_md or args.agents_md_state
-        ):
-            raise DoctorError(
-                "AGENTS.md management options are only valid with activation-mode or tdd-mode"
-            )
+        if args.dsh_profile_dir and (args.command != "check" or args.host_profile != DSH_PROFILE):
+            raise DoctorError("--dsh-profile-dir requires the check command with --host-profile dsh")
         if args.command == "helper-path":
             if args.mode:
                 raise DoctorError("mode is only valid with activation-mode or tdd-mode commands")

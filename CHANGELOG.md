@@ -2,6 +2,30 @@
 
 本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
 
+## [2.17.0-dsh.3] - 2026-12-08
+
+### Fixed
+
+- **`Config` Schema 默认值遮蔽修复**：[extensions/dsh/index.js](extensions/dsh/index.js) 中 `activationMode` 与 `tddMode` 移除 Schema 层 `.default(...)`，修复未在 `cordis.patch.yml` 显式填写时 `AEGIS_ACTIVATION_MODE` / `AEGIS_TDD_MODE` 环境变量与 `~/.config/aegis/config.toml` 被恒定遮蔽的问题。
+- **悬空文档与异构宿主引用清理**：补齐 [skills/using-aegis/references/minimality-reference.md](skills/using-aegis/references/minimality-reference.md) 与 [skills/using-aegis/references/adr-backfill-reference.md](skills/using-aegis/references/adr-backfill-reference.md)，修复排障、规划、ADR、完工收口技能及 [scripts/aegis-doctor.py](scripts/aegis-doctor.py) 中指向已裁剪 `docs/current/*`、`docs/adr/ADR-*`、`aegis-update.py` 的悬空路径。
+
+### Changed
+
+- **精简常驻路由引导（默认 `compactBootstrap: true`）**：剥离主会话无效门控块与重复原则说明，完整保留全部路由触发器与 `Route: fast-path` 契约，常驻引导体积从约 6,036 字符降至约 3,517 字符（缩减约 42%）；可通过 `compactBootstrap: false` 切回全量原文。
+- **深化 DSH 工具与路径映射**：在引导中直接注入 `<aegis-workspace-helper>`（`scripts/aegis-workspace.py`）解析路径，明确区分 `subagent`（独立实现/独立审查强制干净上下文）、`workflow`（脚本化并行扇出）与 `subagent_fork`（显式继承上下文延续），并补充 `create_goal` / `get_goal` / `update_goal` 映射。
+- **解耦宿主依赖导入**：[extensions/dsh/index.js](extensions/dsh/index.js) 改为动态解析 `@deepseek-ai/schemastery` 与 `@deepseek-ai/dsh-skill-filesystem`，支持脱离 `app.asar` 在普通 Node 环境直接导入与单测。
+- **`scripts/aegis-doctor.py` 专精化**：移除 Kimi / Codex `AGENTS.md` 冗余逻辑，新增 DSH 适配文件校验及 `--host-profile dsh`（可选 `--dsh-profile-dir`）配置校验；重写 [skills/update-aegis/SKILL.md](skills/update-aegis/SKILL.md) 为 DSH 原生升级与自检指南。
+
+### Added
+
+- **非编码会话技能目录隔离（默认 `filterSkillsInExcludedSessions: true`）**：新增 `shouldSkipSkillList`，在 `provider.list(options)` 携带会话或工作区上下文且命中排除规则时返回空候选集（无上下文时 fail-open 保持全局/UI 目录完整，`provider.get()` 保持开放）。
+- **DSH 工具与边界参考**：新增 [skills/using-aegis/references/dsh-tools.md](skills/using-aegis/references/dsh-tools.md)，系统定义 DSH 工具映射、子代理上下文隔离、Goal/Mnemon 与 `docs/aegis/` 边界及 Worktree/LSP 根目录边界。
+- **扩展测试覆盖**：[test/dsh-adapter.test.mjs](test/dsh-adapter.test.mjs) 扩充至 9 组测试，覆盖 `index.js` Schema/装配/释放、精简与全量引导对比、目录过滤 fail-open、全量技能 Markdown 引用完整性扫描与 `aegis-doctor.py --host-profile dsh`。
+
+### Removed
+
+- 移除非 DSH 宿主工具映射参考 `copilot-tools.md`、`codex-tools.md`、`antigravity-tools.md`。
+
 ## [2.17.0-dsh.2] - 2026-12-08
 
 ### Fixed
