@@ -225,9 +225,10 @@ function buildConfig(vol) {
         .default({}),
       dashboard: z
         .object({
-          enabled: vol(z.boolean().default(false).description("把 /jev 挂载成完整网页看板（决策历史、时延曲线、护栏事件、判定演练场）；默认关闭时该路径仍会返回一张实时的用量状态页")),
-          basePath: z.string().default("/jev").description("独立看板挂载路径（仅当 enabled=true）"),
-          sidebar: vol(z.boolean().default(true).description("在 GUI 侧边栏加入 Jev 看板入口，以同源 iframe 直接展示现有 /jev/ 页面（相对路径跟随宿主端口，端口变动无需改配置）；需同时开启 enabled=true 才注册")),
+          enabled: vol(z.boolean().default(false).description("启用 /jev 看板功能：侧边栏入口 + 网页路由；默认关闭时该路径仍返回一张实时的用量状态页")),
+          basePath: z.string().default("/jev").description("独立看板挂载路径"),
+          sidebar: vol(z.boolean().default(true).description("在 GUI 侧边栏加入 Jev 看板入口，以同源 iframe 展示 /jev/（相对路径跟随宿主端口，端口变动无需改配置）")),
+          full: vol(z.boolean().default(true).description("/jev/ 是否展示完整看板；false 时降级为用量状态页（侧边栏入口保留，可在面板顶部按钮实时切换，无需重启）")),
         })
         .default({}),
       /**
@@ -625,6 +626,9 @@ function formatDecision(value) {
 }
 
 function latencyStats(samples) {
+  if (!Array.isArray(samples) || samples.length === 0) {
+    return { medianMs: 0, p95Ms: 0, minMs: 0, maxMs: 0 };
+  }
   const sorted = [...samples].sort((a, b) => a - b);
   return {
     medianMs: sorted[Math.floor(sorted.length / 2)],
@@ -667,15 +671,20 @@ async function verifyAgainstLiveApi(options) {
     const details = [];
     for (const q of testCase.questions) {
       const answer = response?.answers?.[q.key];
-      const detail = { caseId: testCase.id, question: q.key, expected: q.expected, actual: null, ok: false, confidence: null, latencyMs };
-      if (answer === void 0) {
+      const detail = { caseId: testCase.id, question: q.key, type: q.type, expected: q.expected, actual: null, ok: false, confidence: null, latencyMs };
+      if (answer === void 0 || answer === null) {
         detail.actual = "<missing>";
         details.push(detail);
         continue;
       }
       switch (q.type) {
         case "noul": {
-          const value = answer.noul;
+          const value = typeof answer.noul === "number" && Number.isFinite(answer.noul) ? answer.noul : null;
+          if (value === null) {
+            detail.actual = null;
+            detail.ok = false;
+            break;
+          }
           const ok = q.expected ? value >= 0.5 : value < 0.5;
           detail.actual = value;
           detail.confidence = Math.abs(value - 0.5) * 2;
@@ -683,15 +692,46 @@ async function verifyAgainstLiveApi(options) {
           break;
         }
         case "choice":
-          detail.actual = answer.choice;
-          detail.confidence = answer.confidence ?? null;
-          detail.ok = answer.choice === q.expected;
+          detail.actual = typeof answer.choice === "string" ? answer.choice : null;
+          detail.confidence = typeof answer.confidence === "number" && Number.isFinite(answer.confidence) ? answer.confidence : null;
+          detail.ok = detail.actual === q.expected;
           break;
-        case "score":
-          detail.actual = answer.score;
-          detail.confidence = answer.confidence ?? null;
-          detail.ok = answer.score === q.expected;
+        case "score": {
+          detail.actual = typeof answer.score === "number" && Number.isFinite(answer.score) ? answer.score : null;
+          detail.confidence = typeof answer.confidence === "number" && Number.isFinite(answer.confidence) ? answer.confidence : null;
+          // `score` is a continuous expectation over ordered levels (0..n-1),
+          // so it never lands exactly on an integer: 1.98 for "total failure".
+          // Grading it with `===` failed every score case on floating point.
+          // Use the highest-probability level when the provider sends a
+          // distribution (that is the model's actual verdict), else the nearest
+          // level to the expectation.
+          const legendLevels = Object.keys(answer.legend ?? {}).length;
+          const levels = legendLevels > 0 ? legendLevels : (Array.isArray(q.criteria) ? q.criteria.length : 0);
+          const top = levels > 0 ? levels - 1 : null;
+          const raw = detail.actual;
+          const probs = answer.probabilities && typeof answer.probabilities === "object" ? answer.probabilities : null;
+          let graded = null;
+          if (probs) {
+            const best = Object.entries(probs)
+              .filter(([k, p]) => {
+                const idx = Number(k);
+                return Number.isInteger(idx) && idx >= 0 && (top == null || idx <= top) && Number.isFinite(Number(p));
+              })
+              .sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+            if (best) graded = Number(best[0]);
+          }
+          if (graded == null && top != null && raw !== null) {
+            graded = Math.min(top, Math.max(0, Math.round(raw)));
+          }
+          if (graded == null) {
+            detail.ok = false;
+            detail.note = "score without a usable legend or distribution";
+            break;
+          }
+          detail.graded = graded;
+          detail.ok = graded === q.expected;
           break;
+        }
       }
       details.push(detail);
     }
@@ -1327,9 +1367,9 @@ function apply(ctx, config) {
               probed.push({
                 id: row.id,
                 ok: true,
-                latencyMs: outcome.latencyMs,
+                latencyMs: typeof outcome.latencyMs === "number" && Number.isFinite(outcome.latencyMs) ? outcome.latencyMs : null,
                 answer: outcome.body?.answers?.is_positive?.noul ?? null,
-                confidenceKind: outcome.confidenceKind,
+                confidenceKind: outcome.confidenceKind ?? null,
               });
             } catch (error) {
               probed.push({ id: row.id, ok: false, error: String(error instanceof Error ? error.message : error).slice(0, 400) });
@@ -1370,7 +1410,9 @@ function apply(ctx, config) {
       ctx.inject(["webServer"], (webCtx) => {
         if (ctx.__dshJevDashboardMounted !== true) {
           ctx.__dshJevDashboardMounted = true;
-          dashboard().registerRoutes(webCtx, live, opts, dashboardExtra);
+          // The config goes in as a thunk: registerRoutes decides page mode
+          // per request, so the sidebar toggle needs no host restart.
+          dashboard().registerRoutes(webCtx, () => liveConfigOf(), opts, dashboardExtra);
         }
       });
     } else {
@@ -1465,11 +1507,14 @@ function apply(ctx, config) {
       const { body: response, latencyMs } = outcome;
       const answeredBy = outcome.provider ?? options.provider ?? "systemone";
       const confidenceKind = outcome.confidenceKind ?? "calibrated";
-      const usage = response.usage ?? { input_tokens: 0, output_tokens: 0 };
+      const rawUsage = response.usage && typeof response.usage === "object" ? response.usage : {};
+      const inputTokens = typeof rawUsage.input_tokens === "number" && Number.isFinite(rawUsage.input_tokens) ? rawUsage.input_tokens : 0;
+      const outputTokens = typeof rawUsage.output_tokens === "number" && Number.isFinite(rawUsage.output_tokens) ? rawUsage.output_tokens : 0;
+      const usage = { ...rawUsage, input_tokens: inputTokens, output_tokens: outputTokens };
       // Price is only known for Jev. Charging another provider Jev's rate would
       // be a fabricated number, so those calls report 0 cost and are labelled.
       const priced = answeredBy === "systemone";
-      const costUs = priced ? (usage.input_tokens * INPUT_PRICE_USD_PER_MTok) / 1e6 : 0;
+      const costUs = priced ? (inputTokens * INPUT_PRICE_USD_PER_MTok) / 1e6 : 0;
       recordUsage({
         kind: "decision",
         tool: "jev_decision",
@@ -1488,12 +1533,12 @@ function apply(ctx, config) {
         })),
         latencyMs,
         costUs,
-        inputTokens: usage.input_tokens,
-        outputTokens: usage.output_tokens ?? 0,
+        inputTokens,
+        outputTokens,
         provider: answeredBy,
       });
       return {
-        model: response.model ?? body.model,
+        model: String(response.model ?? body.model ?? ""),
         provider: answeredBy,
         confidenceKind,
         answers: response.answers ?? {},
@@ -1636,7 +1681,7 @@ function apply(ctx, config) {
           costUs: (row.inputTokens * INPUT_PRICE_USD_PER_MTok) / 1e6,
           inputTokens: row.inputTokens,
           outputTokens: row.outputTokens,
-          detail: row.error === null ? void 0 : String(row.error).slice(0, 160),
+          ...(row.error === null ? {} : { detail: String(row.error).slice(0, 160) }),
         });
       }
       return value;
@@ -1667,22 +1712,64 @@ function apply(ctx, config) {
       }
       return {
         status: {
-          model: options.model,
+          model: options.model ?? null,
           keyConfigured,
           guardActive: liveConfigOf().autoGuard?.enabled === true || false,
           denyThreshold: liveConfigOf().autoGuard?.denyThreshold ?? null,
-          endpoint: String(options.baseURL).replace(/\/+$/, "") + "/systemone",
+          endpoint: String(options.baseURL ?? "").replace(/\/+$/, "") + "/systemone",
         },
         summary: snapshot,
         usage: usageSnapshot(),
-        recent: dashboard().roll.slice(-8).map((e) =>
-          (e.kind === "decision" || e.kind === "choose")
-            ? { ts: e.ts, source: e.source ?? "agent", stateHead: String(e.stateHead ?? "").slice(0, 60), questions: e.questions, latencyMs: e.latencyMs, costUs: e.costUs }
-            : e.kind === "guard"
-              ? { ts: e.ts, action: e.action, detail: e.detail }
-              : { ts: e.ts, report: e.summaryText },
-        ),
-        guards: dashboard().roll.filter((e) => e.kind === "guard").slice(-10),
+        recent: dashboard().roll.slice(-8).map((e) => {
+          const hasNamedQuestions =
+            (e.kind === "decision" || e.kind === "choose" || e.kind === "batch") &&
+            Array.isArray(e.questions) &&
+            e.questions.length > 0;
+          if (hasNamedQuestions) {
+            return {
+              kind: e.kind,
+              ts: e.ts ?? null,
+              source: e.source ?? "agent",
+              stateHead: String(e.stateHead ?? "").slice(0, 60),
+              questions: e.questions.map((q) => ({
+                name: String(q?.name ?? "?"),
+                type: String(q?.type ?? "?"),
+                value:
+                  typeof q?.value === "string" ||
+                  typeof q?.value === "boolean" ||
+                  (typeof q?.value === "number" && Number.isFinite(q.value))
+                    ? q.value
+                    : null,
+                confidence: typeof q?.confidence === "number" && Number.isFinite(q.confidence) ? q.confidence : null,
+              })),
+              latencyMs: typeof e.latencyMs === "number" && Number.isFinite(e.latencyMs) ? e.latencyMs : null,
+              costUs: typeof e.costUs === "number" && Number.isFinite(e.costUs) ? e.costUs : null,
+            };
+          }
+          if (e.kind === "guard") {
+            return {
+              kind: "guard",
+              ts: e.ts ?? null,
+              action: String(e.action ?? "?"),
+              detail: String(e.detail ?? ""),
+            };
+          }
+          return {
+            kind: String(e.kind ?? "verify"),
+            ts: e.ts ?? null,
+            report: String(e.summaryText ?? e.detail ?? e.stateHead ?? e.kind ?? ""),
+          };
+        }),
+        guards: dashboard().roll
+          .filter((e) => e.kind === "guard")
+          .slice(-10)
+          .map((g) => ({
+            kind: "guard",
+            tool: String(g.tool ?? "auto-guard"),
+            ts: g.ts ?? null,
+            action: String(g.action ?? "?"),
+            detail: String(g.detail ?? ""),
+          })),
       };
     },
   })));

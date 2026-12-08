@@ -91,18 +91,49 @@ async function callCase(testCase) {
   return { body, latencyMs };
 }
 
+function gradeScoreLevel(answer, criteria) {
+  const legendLevels = Object.keys(answer.legend ?? {}).length;
+  const levels = legendLevels > 0 ? legendLevels : (Array.isArray(criteria) ? criteria.length : 0);
+  const top = levels > 0 ? levels - 1 : null;
+  const raw = typeof answer.score === "number" && Number.isFinite(answer.score) ? answer.score : null;
+  const probs = answer.probabilities && typeof answer.probabilities === "object" ? answer.probabilities : null;
+  let graded = null;
+  if (probs) {
+    const best = Object.entries(probs)
+      .filter(([k, p]) => {
+        const idx = Number(k);
+        return Number.isInteger(idx) && idx >= 0 && (top == null || idx <= top) && Number.isFinite(Number(p));
+      })
+      .sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+    if (best) graded = Number(best[0]);
+  }
+  if (graded == null && top != null && raw !== null) {
+    graded = Math.min(top, Math.max(0, Math.round(raw)));
+  }
+  return graded;
+}
+
 function grade(testCase, body) {
   const rows = [];
   for (const q of testCase.questions) {
     const answer = body?.answers?.[q.key];
     let ok = false;
     let actual = null;
-    if (answer !== undefined) {
-      if (q.type === "noul") { actual = answer.noul; ok = q.expected ? actual >= 0.5 : actual < 0.5; }
-      else if (q.type === "choice") { actual = answer.choice; ok = actual === q.expected; }
-      else if (q.type === "score") { actual = answer.score; ok = actual === q.expected; }
+    let graded = null;
+    if (answer !== undefined && answer !== null) {
+      if (q.type === "noul") {
+        actual = typeof answer.noul === "number" && Number.isFinite(answer.noul) ? answer.noul : null;
+        ok = actual !== null && (q.expected ? actual >= 0.5 : actual < 0.5);
+      } else if (q.type === "choice") {
+        actual = typeof answer.choice === "string" ? answer.choice : null;
+        ok = actual === q.expected;
+      } else if (q.type === "score") {
+        actual = typeof answer.score === "number" && Number.isFinite(answer.score) ? answer.score : null;
+        graded = gradeScoreLevel(answer, q.criteria);
+        ok = graded !== null && graded === q.expected;
+      }
     }
-    rows.push({ caseId: testCase.id, question: q.key, type: q.type, expected: q.expected, actual, ok, confidence: answer?.confidence ?? null, noul: answer?.noul ?? null });
+    rows.push({ caseId: testCase.id, question: q.key, type: q.type, expected: q.expected, actual, graded, ok, confidence: answer?.confidence ?? null, noul: answer?.noul ?? null });
   }
   return rows;
 }

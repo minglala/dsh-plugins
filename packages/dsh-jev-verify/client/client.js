@@ -144,6 +144,13 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     ".djev-noteChoose{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:1.5}",
     ".djev-panel{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base)}",
     ".djev-frame{flex:1;width:100%;height:100%;min-height:0;border:0;display:block;background:var(--dsw-alias-bg-base)}",
+    ".djev-toolbar{flex:none;display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:.5px solid var(--dsw-alias-border-l4);background:var(--dsw-alias-bg-layer-3)}",
+    ".djev-toolbarMode{font-size:12px;color:var(--dsw-alias-label-tertiary)}",
+    ".djev-toolbarMode strong{font-weight:600;color:var(--dsw-alias-label-primary)}",
+    ".djev-toolbarBtn{margin-left:auto;font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;cursor:pointer;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);border:.5px solid var(--dsw-alias-border-l4)}",
+    ".djev-toolbarBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}",
+    ".djev-toolbarBtn:disabled{opacity:.6;cursor:default}",
+    ".djev-toolbarErr{font-size:11px;color:var(--dsw-alias-label-error,#f85149)}",
   ].join("");
 
   var CSS_TAG_ID = "dsh-jev-verify/client-card.css";
@@ -1677,11 +1684,36 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
 
   function JevDashboardPanel(props) {
     var url = props && props.url ? props.url : dashPageUrl();
+    var full = !(props && props.full === false);
+    var onToggle = props && typeof props.onToggle === "function" ? props.onToggle : null;
+    var busy = !!(props && props.busy);
+    var toggleLabel = full ? "降级为用量状态页" : "切换到完整看板";
     return h(
       "div",
       { className: "djev-panel" },
+      h(
+        "div",
+        { className: "djev-toolbar" },
+        h("span", { className: "djev-toolbarMode" },
+          "页面模式：",
+          h("strong", null, full ? "完整看板" : "用量状态页")),
+        onToggle
+          ? h("button", {
+            type: "button",
+            className: "djev-toolbarBtn",
+            disabled: busy,
+            title: "写入 dashboard.full，立即生效，无需重启",
+            onClick: function () { onToggle(!full); },
+          }, busy ? "切换中…" : toggleLabel)
+          : null,
+        props && props.error
+          ? h("span", { className: "djev-toolbarErr" }, String(props.error))
+          : null),
       h("iframe", {
         className: "djev-frame",
+        // Key on mode: the page must reload when it flips, otherwise the
+        // iframe keeps the previously rendered document.
+        key: full ? "full" : "status",
         src: url,
         title: "Jev Dashboard",
         referrerPolicy: "no-referrer",
@@ -1690,13 +1722,22 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
   }
 
   /**
-   * Keep the sidebar entry in sync with live config. Returns a disposer that
-   * removes whatever is currently registered.
+   * Keep the sidebar entry in sync with live config, and let the panel flip
+   * `/jev/` between the full dashboard and the usage status page.
+   *
+   * `dashboard.enabled` gates whether the entry exists at all; `dashboard.full`
+   * only chooses which page `/jev/` serves, so the entry (and this button) stay
+   * reachable in both modes. The server reads both per request, so a click
+   * needs neither a reload nor a host restart.
+   *
+   * Returns a disposer that removes whatever is currently registered.
    */
   function watchDashboardEntry(ctx, registered, mark) {
     var disposers = [];
     var shown = null;
     var registeredPush = registered;
+    /** Live config form, resolved before the panel is mounted. */
+    var form = null;
 
     function teardown() {
       for (var i = 0; i < disposers.length; i++) {
@@ -1731,7 +1772,67 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
           ctx.slots.inject("main", function* () {
             yield ctx.slots.register(
               { name: "main", key: DASH_PANEL_ID, locale: NS },
-              function () { return h(JevDashboardPanel, { url: url }); },
+              function JevDashboardSlot() {
+                // Re-render trigger only: the mode itself is read from the
+                // config snapshot below, at render time, so the first paint is
+                // already correct (an effect-only read paints one stale frame).
+                var tickState = useState(0);
+                var tick = tickState[0];
+                var setTick = tickState[1];
+                var busyState = useState(false);
+                var busy = busyState[0];
+                var setBusy = busyState[1];
+                var errState = useState("");
+                var writeError = errState[0];
+                var setWriteError = errState[1];
+
+                var full = true;
+                if (form && typeof form.getSnapshot === "function") {
+                  try {
+                    var snapNow = form.getSnapshot();
+                    var dashNow = snapNow && snapNow.status === "ready" && snapNow.value ? snapNow.value.dashboard : null;
+                    full = !(dashNow && dashNow.full === false);
+                  } catch (e) { /* keep the default */ }
+                }
+
+                useEffect(function () {
+                  if (!form || typeof form.subscribe !== "function") return undefined;
+                  var off = form.subscribe(function () {
+                    setTick(function (n) { return n + 1; });
+                  });
+                  return function () { if (typeof off === "function") { try { off(); } catch (e) { /* ignore */ } } };
+                }, []);
+
+                function onToggle(next) {
+                  if (!form || typeof form.mutate !== "function" || busy) return;
+                  setBusy(true);
+                  setWriteError("");
+                  var snap = null;
+                  try { snap = form.getSnapshot(); } catch (e) { snap = null; }
+                  var ops = [{ op: "set", path: ["dashboard", "full"], value: next === true }];
+                  var run;
+                  try {
+                    run = snap && snap.revision != null ? form.mutate(ops, snap.revision) : form.mutate(ops);
+                  } catch (e) {
+                    run = Promise.reject(e);
+                  }
+                  Promise.resolve(run).then(
+                    function () { setBusy(false); },
+                    function (e) {
+                      setBusy(false);
+                      setWriteError(String(e && e.message ? e.message : e || "写入失败"));
+                    },
+                  );
+                }
+
+                return h(JevDashboardPanel, {
+                  url: url,
+                  full: full,
+                  busy: busy,
+                  error: writeError,
+                  onToggle: onToggle,
+                });
+              },
             );
           }),
         );
@@ -1742,13 +1843,15 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
 
     function sync(value) {
       var dash = value && value.dashboard ? value.dashboard : null;
+      // `full` deliberately does NOT participate: the entry must survive a
+      // downgrade, otherwise the toggle would hide its own button.
       var want = !!(dash && dash.enabled === true && dash.sidebar !== false);
       if (want) mount(dash && typeof dash.basePath === "string" ? dash.basePath : "/jev");
       else teardown();
       try {
         document.documentElement.setAttribute(
           "data-dsh-jev-dashboard",
-          want ? "mounted:" + (shown || "") : "off",
+          want ? "mounted:" + (shown || "") + (dash && dash.full === false ? ":status" : ":full") : "off",
         );
       } catch (e) { /* ignore */ }
     }
@@ -1759,8 +1862,9 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     try {
       ctx.inject(["configForms"], function (scoped) {
         try {
-          var form = scoped.configForms.get(NS);
-          if (!form || typeof form.getSnapshot !== "function") return;
+          var resolved = scoped.configForms.get(NS);
+          if (!resolved || typeof resolved.getSnapshot !== "function") return;
+          form = resolved;
           var read = function () {
             try {
               var snap = form.getSnapshot();
@@ -1781,7 +1885,6 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       teardown();
     };
   }
-
   function apply(ctx) {
     var registered = [];
     /** Publish what actually registered, so a missing surface is diagnosable. */

@@ -291,8 +291,13 @@ export function createUsageModule({ inputPriceUsdPerMTok = 0.042, now = () => Da
     }
     if (kind !== "guard") bucket.byKind[kind] = (bucket.byKind[kind] ?? 0) + calls;
     bucket.byTool[tool] = (bucket.byTool[tool] ?? 0) + calls;
+    // One tally, used twice: the day bucket needs the running total and the
+    // ring entry needs its own copy (the session window is rebuilt from
+    // `recent`, so without it "按题型" is empty there while 按工具 / 按类型 work).
+    const typeCounts = {};
     for (const q of questions) {
       const type = typeof q?.type === "string" && q.type.length > 0 ? q.type : "?";
+      typeCounts[type] = (typeCounts[type] ?? 0) + 1;
       bucket.typeCounts[type] = (bucket.typeCounts[type] ?? 0) + 1;
     }
     if (latencyMs !== null) {
@@ -303,7 +308,7 @@ export function createUsageModule({ inputPriceUsdPerMTok = 0.042, now = () => Da
       if (bucket.samples.length > MAX_SAMPLES_PER_DAY) bucket.samples.shift();
     }
 
-    recent.push({ at, kind, tool, calls, inputTokens, outputTokens, costUs, latencyMs, action: entry.action ?? null, stateHead: entry.stateHead ?? null });
+    recent.push({ at, kind, tool, calls, inputTokens, outputTokens, costUs, latencyMs, action: entry.action ?? null, stateHead: entry.stateHead ?? null, typeCounts });
     if (recent.length > MAX_RECENT) recent.shift();
     save(false);
   }
@@ -383,6 +388,11 @@ export function createUsageModule({ inputPriceUsdPerMTok = 0.042, now = () => Da
       sessionTotals.costUs += e.costUs;
       sessionTotals.byTool[e.tool] = (sessionTotals.byTool[e.tool] ?? 0) + e.calls;
       sessionTotals.byKind[e.kind] = (sessionTotals.byKind[e.kind] ?? 0) + e.calls;
+      // Question types too, or "按题型" reads "暂无" for the session window even
+      // when the same calls are listed under 按工具 / 按类型.
+      for (const [type, count] of Object.entries(e.typeCounts ?? {})) {
+        sessionTotals.typeCounts[type] = (sessionTotals.typeCounts[type] ?? 0) + count;
+      }
     }
     if (sessionTotals.latencyCount === 0) sessionTotals.latencyCount = 0;
     const session = {
@@ -396,6 +406,7 @@ export function createUsageModule({ inputPriceUsdPerMTok = 0.042, now = () => Da
       maxLatencyMs: recent.reduce((m, e) => (e.latencyMs !== null && e.latencyMs > m ? e.latencyMs : m), 0) || null,
       byTool: sessionTotals.byTool,
       byKind: sessionTotals.byKind,
+      typeCounts: sessionTotals.typeCounts,
       sampleCount: recent.filter((e) => e.latencyMs !== null).length,
     };
 
@@ -645,7 +656,7 @@ export function usagePresentation(snap) {
   const today = snap.windows?.today ?? {};
   return {
     kind: "usage",
-    asOf: snap.asOf,
+    asOf: snap.asOf ?? null,
     status: q.status ?? "ok",
     budgetConfigured: q.budgetConfigured === true,
     allCalls: (snap.windows?.all ?? {}).calls ?? 0,
@@ -663,7 +674,7 @@ export function usagePresentation(snap) {
     enabled: q.enabled !== false,
     today,
     session: snap.windows?.session ?? null,
-    history: (snap.history ?? []).map((h) => ({ day: h.day, calls: h.calls, costUs: h.costUs })),
+    history: (snap.history ?? []).map((h) => ({ day: h.day ?? null, calls: h.calls ?? 0, costUs: h.costUs ?? 0 })),
     byTool: today.byTool ?? {},
     byKind: today.byKind ?? {},
     typeCounts: today.typeCounts ?? {},
