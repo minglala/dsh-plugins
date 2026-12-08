@@ -199,7 +199,7 @@ assert.ok(plugin && typeof plugin.apply === "function", "bundle exports apply");
   console.log("ok: missing configForms degrades without breaking other surfaces");
 }
 
-// 5. The panel renders a same-origin iframe pointing at /jev/ directly.
+// 5. Panel renders the toolbar + same-origin iframe for /jev/.
 {
   const { ctx, registered } = makeCtx();
   plugin.apply(ctx);
@@ -208,20 +208,28 @@ assert.ok(plugin && typeof plugin.apply === "function", "bundle exports apply");
 
   assert.equal(tree.type, "div");
   assert.equal(tree.props.className, "djev-panel");
-  const frame = tree.children[0];
-  assert.equal(frame.type, "iframe");
+
+  const toolbar = tree.children[0];
+  assert.equal(toolbar.props.className, "djev-toolbar");
+  const modeText = JSON.stringify(toolbar);
+  assert.ok(modeText.includes("页面模式"), "toolbar shows the current mode");
+  assert.ok(modeText.includes("完整看板"), "default mode is the full board");
+  assert.ok(modeText.includes("降级为用量状态页"), "button offers the downgrade");
+
+  const frame = tree.children.find((c) => c.type === "iframe");
+  assert.ok(frame, "iframe rendered");
   assert.equal(frame.props.className, "djev-frame");
-  assert.equal(frame.props.src, "/jev/", "trailing slash required so ./api resolves to /jev/api");
+  assert.equal(frame.props.src, "/jev/", "trailing slash so ./api resolves to /jev/api");
   assert.equal(frame.props.title, "Jev Dashboard");
-  console.log("ok: panel renders same-origin iframe to /jev/");
+  console.log("ok: panel renders toolbar + same-origin iframe to /jev/");
 }
 
-// 6. basePath normalization preserves root-relative trailing-slash URL across host ports.
+// 6. basePath normalization keeps a root-relative trailing-slash URL.
 {
   for (const [raw, expected] of [["jev", "/jev/"], ["/custom/jev/", "/custom/jev/"]]) {
     const { ctx, registered } = makeCtx();
     ctx.inject = (names, cb) => cb({ configForms: { get: () => ({
-      getSnapshot: () => ({ status: "ready", writable: true, revision: "r", value: { dashboard: { enabled: true, sidebar: true, basePath: raw } } }),
+      getSnapshot: () => ({ status: "ready", writable: true, revision: "r", value: { dashboard: { enabled: true, sidebar: true, full: true, basePath: raw } } }),
       subscribe: () => () => {},
     }) } });
     plugin.apply(ctx);
@@ -233,7 +241,97 @@ assert.ok(plugin && typeof plugin.apply === "function", "bundle exports apply");
   console.log("ok: basePath normalizes to root-relative trailing-slash URL");
 }
 
-// 7. Server-side summary() includes inputTokens fallback cost for triage entries without costUs.
+// 7. dashboard.full=false downgrades the page but KEEPS the sidebar entry.
+{
+  const { ctx, registered } = makeCtx();
+  ctx.inject = (names, cb) => cb({ configForms: { get: () => ({
+    getSnapshot: () => ({ status: "ready", writable: true, revision: "r", value: { dashboard: { enabled: true, sidebar: true, full: false, basePath: "/jev" } } }),
+    subscribe: () => () => {},
+  }) } });
+  plugin.apply(ctx);
+  const names = registered.map((r) => r.name);
+  assert.ok(names.includes("sidebar.panellist"), "entry survives a downgrade: " + names.join(","));
+  assert.ok(names.includes("main"), "panel survives a downgrade: " + names.join(","));
+
+  const panel = registered.find((r) => r.name === "main").reg;
+  const tree = render(panel.component({}));
+  const toolbar = tree.children[0];
+  const modeText = JSON.stringify(toolbar);
+  assert.ok(modeText.includes("用量状态页"), "toolbar reports the status page mode");
+  assert.ok(modeText.includes("切换到完整看板"), "button offers the way back");
+  const frame = tree.children.find((c) => c.type === "iframe");
+  assert.equal(frame.props.key, "status", "iframe keyed by mode so it reloads on flip");
+  console.log("ok: dashboard.full=false downgrades the page and keeps the entry");
+}
+
+// 8. Toggle writes dashboard.full through configForms (no reload, no restart).
+{
+  const writes = [];
+  const { ctx, registered } = makeCtx();
+  ctx.inject = (names, cb) => cb({ configForms: { get: () => ({
+    getSnapshot: () => ({ status: "ready", writable: true, revision: "r7", value: { dashboard: { enabled: true, sidebar: true, full: true, basePath: "/jev" } } }),
+    subscribe: () => () => {},
+    mutate: (ops, revision) => { writes.push({ ops, revision }); return Promise.resolve(); },
+  }) } });
+  plugin.apply(ctx);
+  const panel = registered.find((r) => r.name === "main").reg;
+
+  // Expand the slot component down to the panel and fire its button.
+  const tree = render(panel.component({}));
+  const toolbar = tree.children[0];
+  const button = toolbar.children.find((c) => c && c.type === "button");
+  assert.ok(button, "toggle button rendered");
+  button.props.onClick();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(writes.length, 1, "exactly one write");
+  assert.deepEqual(writes[0].ops, [{ op: "set", path: ["dashboard", "full"], value: false }]);
+  assert.equal(writes[0].revision, "r7", "revision forwarded so a concurrent edit is not clobbered");
+  console.log("ok: toggle writes dashboard.full with the current revision");
+}
+
+// 9. Server reads page mode PER REQUEST, so the toggle needs no host restart.
+{
+  const pages = [];
+  const registeredRoutes = new Map();
+  const host = {
+    webServer: {
+      register(route) { registeredRoutes.set(route.path, route); },
+    },
+  };
+  const live = { dashboard: { enabled: true, full: true, basePath: "/jev" } };
+  const mod = createDashboardModule({ requestSystemOne: async () => ({}), inputPriceUsdPerMTok: 0.042 });
+  mod.registerRoutes(host, () => live, { model: "m", baseURL: "http://x/v1" }, () => ({ usage: null }));
+
+  const pageRoute = registeredRoutes.get("/jev/");
+  assert.ok(pageRoute, "page route registered");
+
+  async function page() {
+    const res = {
+      writeHead() {},
+      end(body) { pages.push(body); },
+    };
+    await pageRoute.handler({}, res);
+    return pages[pages.length - 1];
+  }
+
+  const fullHtml = await page();
+  assert.ok(fullHtml.includes("<title>Jev Dashboard</title>"), "full board served when full=true");
+
+  // Flip the LIVE config only: no re-registration, exactly what the button does.
+  live.dashboard.full = false;
+  const statusHtml = await page();
+  assert.ok(!statusHtml.includes("<title>Jev Dashboard</title>"), "status page served after the flip");
+  assert.ok(statusHtml.includes("<title>Jev 本机用量</title>"), "status page content served after the flip");
+
+  live.dashboard.full = true;
+  const backHtml = await page();
+  assert.ok(backHtml.includes("<title>Jev Dashboard</title>"), "flipping back restores the full board");
+  console.log("ok: page mode is read per request (toggle works without a restart)");
+}
+
+// 10. summary() includes the inputTokens fallback cost for rows without costUs.
 {
   const mod = createDashboardModule({ requestSystemOne: async () => ({}), inputPriceUsdPerMTok: 0.042 });
   const s = mod.summary([
