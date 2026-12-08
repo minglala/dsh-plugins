@@ -142,27 +142,37 @@ export function createDashboardModule({ requestSystemOne, inputPriceUsdPerMTok =
     }
   }
   function summary(slice) {
-    const decisions = slice.filter((e) => e.kind === "decision" || e.kind === "choose");
+    // One accounting rule for the whole roll, matching lib/usage.js: every
+    // non-guard row is a real Jev call, and a row that declares its own
+    // `calls` (a verify run is 27 calls behind one row) counts as that many.
+    // Guard rows cost nothing and are counted by action instead.
+    const calls = slice.filter((e) => e.kind !== "guard");
     const guards = slice.filter((e) => e.kind === "guard");
-    const latencies = decisions.map((d) => d.latencyMs ?? 0).filter((v) => v > 0);
+    const latencies = calls.map((d) => d.latencyMs ?? 0).filter((v) => v > 0);
     const sorted = [...latencies].sort((a, b) => a - b);
     const confidences = [];
     const typeCounts = {};
-    for (const d of decisions) {
+    let callCount = 0;
+    const entryCost = (d) =>
+      Number.isFinite(d.costUs)
+        ? Math.max(0, d.costUs)
+        : ((d.inputTokens ?? 0) * inputPriceUsdPerMTok) / 1e6;
+    for (const d of calls) {
+      callCount += Number.isFinite(d.calls) ? Math.max(0, Math.round(d.calls)) : 1;
       for (const q of d.questions ?? []) {
         typeCounts[q.type ?? "?"] = (typeCounts[q.type ?? "?"] ?? 0) + 1;
         if (typeof q.confidence === "number") confidences.push(q.confidence);
       }
     }
     return {
-      calls: decisions.length,
+      calls: callCount,
       verifies: slice.filter((e) => e.kind === "verify").length,
       guardDenials: guards.filter((g) => g.action === "deny").length,
       guardAdvisories: guards.filter((g) => g.action === "advise").length,
       medianLatencyMs: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null,
       avgLatencyMs: latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null,
-      totalInputTokens: decisions.reduce((s, d) => s + (d.inputTokens ?? 0), 0),
-      totalCostUs: decisions.reduce((s, d) => s + (d.costUs ?? 0), 0),
+      totalInputTokens: calls.reduce((s, d) => s + (d.inputTokens ?? 0), 0),
+      totalCostUs: calls.reduce((s, d) => s + entryCost(d), 0),
       typeCounts,
       avgConfidence: confidences.length ? confidences.reduce((a, b) => a + b, 0) / confidences.length : null,
     };
@@ -326,7 +336,9 @@ export function createDashboardModule({ requestSystemOne, inputPriceUsdPerMTok =
           summary: summary(roll),
           roll: roll.slice(-40).map((e) => (e.kind === "decision" ? { ...e, stateHead: String(e.stateHead ?? "").slice(0, 90) } : e)),
           guards: roll.filter((e) => e.kind === "guard").slice(-30),
-          latencySeries: roll.filter((e) => e.kind === "decision").slice(-60).map((e) => e.latencyMs ?? 0),
+          // Same population as summary.calls: every non-guard call that has a
+          // measured latency, so the chart and the counters cannot disagree.
+          latencySeries: roll.filter((e) => e.kind !== "guard").slice(-60).map((e) => e.latencyMs ?? 0).filter((v) => v > 0),
           // 0.8.0: the usage/quota panel rides along with the roll so the web
           // page and jev_usage tool can never disagree about the numbers.
           usage: extra && extra.usage ? extra.usage : null,
