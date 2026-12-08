@@ -142,13 +142,19 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     ".djev-pillFoot{margin-top:9px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--dsw-alias-label-tertiary);font-size:10px}",
     ".djev-pillBtn{border:.5px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;padding:1px 6px;font-size:10px;cursor:pointer}",
     ".djev-noteChoose{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:1.5}",
+    ".djev-panel{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base)}",
+    ".djev-frame{flex:1;width:100%;height:100%;min-height:0;border:0;display:block;background:var(--dsw-alias-bg-base)}",
   ].join("");
 
   var CSS_TAG_ID = "dsh-jev-verify/client-card.css";
   function ensureStyles() {
     try {
       if (typeof document === "undefined") return;
-      if (document.querySelector('style[data-plugin-css="' + CSS_TAG_ID + '"]')) return;
+      var existing = document.querySelector('style[data-plugin-css="' + CSS_TAG_ID + '"]');
+      if (existing) {
+        if (existing.textContent !== CSS) existing.textContent = CSS;
+        return;
+      }
       var tag = document.createElement("style");
       tag.dataset.plugin = "dsh-jev-verify";
       tag.dataset.pluginCss = CSS_TAG_ID;
@@ -1634,6 +1640,148 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     });
   }
 
+  /* ------------------------------------------------------------------ *
+   * Sidebar dashboard panel.
+   *
+   * Embeds the existing host-served `/jev/` page directly in a same-origin
+   * iframe (single source of truth). Root-relative `<basePath>/` follows
+   * whichever port the host binds, and the trailing slash ensures `./api`
+   * inside dashboard-page.html resolves to `<basePath>/api`.
+   *
+   * Visibility follows live config (`dashboard.enabled && dashboard.sidebar`),
+   * so switching it off in the plugin settings removes the entry immediately.
+   * ------------------------------------------------------------------ */
+  var DASH_PANEL_ID = "jev-dashboard";
+
+  function JevDashIcon(props) {
+    var size = props && typeof props.size === "number" ? props.size : 18;
+    return h(
+      "svg",
+      {
+        width: size, height: size, viewBox: "0 0 16 16", fill: "none",
+        stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round",
+        "aria-hidden": "true",
+      },
+      h("path", { d: "M2 13.5h12" }),
+      h("path", { d: "M4 13.5V8.5M7 13.5V5.5M10 13.5V9.5M13 13.5V3.5" }),
+    );
+  }
+
+  /** Same-origin page URL with trailing slash so `./api` resolves to `<basePath>/api`. */
+  function dashPageUrl(basePath) {
+    var raw = typeof basePath === "string" && basePath.trim() ? basePath.trim() : "/jev";
+    var withLead = raw.charAt(0) === "/" ? raw : "/" + raw;
+    var trimmed = withLead.replace(/\/+$/, "");
+    return (trimmed || "/jev") + "/";
+  }
+
+  function JevDashboardPanel(props) {
+    var url = props && props.url ? props.url : dashPageUrl();
+    return h(
+      "div",
+      { className: "djev-panel" },
+      h("iframe", {
+        className: "djev-frame",
+        src: url,
+        title: "Jev Dashboard",
+        referrerPolicy: "no-referrer",
+      }),
+    );
+  }
+
+  /**
+   * Keep the sidebar entry in sync with live config. Returns a disposer that
+   * removes whatever is currently registered.
+   */
+  function watchDashboardEntry(ctx, registered, mark) {
+    var disposers = [];
+    var shown = null;
+    var registeredPush = registered;
+
+    function teardown() {
+      for (var i = 0; i < disposers.length; i++) {
+        try { disposers[i](); } catch (e) { /* ignore */ }
+      }
+      disposers = [];
+      shown = null;
+    }
+
+    function mount(basePath) {
+      if (shown === basePath) return;
+      teardown();
+      shown = basePath;
+      var url = dashPageUrl(basePath);
+      // Both slots are registered together: the entry is useless without its
+      // panel, and the panel is unreachable without the entry.
+      try {
+        disposers.push(
+          ctx.slots.inject("sidebar.panellist", function* () {
+            yield ctx.slots.register(
+              {
+                name: "sidebar.panellist", id: DASH_PANEL_ID, order: 60,
+                locale: NS, label: function () { return "Jev 看板"; },
+              },
+              JevDashIcon,
+            );
+          }),
+        );
+      } catch (e) { /* host without the sidebar slot */ }
+      try {
+        disposers.push(
+          ctx.slots.inject("main", function* () {
+            yield ctx.slots.register(
+              { name: "main", key: DASH_PANEL_ID, locale: NS },
+              function () { return h(JevDashboardPanel, { url: url }); },
+            );
+          }),
+        );
+      } catch (e) { /* host without the main slot */ }
+      if (registeredPush) registeredPush.push("dashboard");
+      if (typeof mark === "function") mark();
+    }
+
+    function sync(value) {
+      var dash = value && value.dashboard ? value.dashboard : null;
+      var want = !!(dash && dash.enabled === true && dash.sidebar !== false);
+      if (want) mount(dash && typeof dash.basePath === "string" ? dash.basePath : "/jev");
+      else teardown();
+      try {
+        document.documentElement.setAttribute(
+          "data-dsh-jev-dashboard",
+          want ? "mounted:" + (shown || "") : "off",
+        );
+      } catch (e) { /* ignore */ }
+    }
+
+    // configForms is a browser service; request it conditionally so a host
+    // without it still gets every other surface of this plugin.
+    var stop = null;
+    try {
+      ctx.inject(["configForms"], function (scoped) {
+        try {
+          var form = scoped.configForms.get(NS);
+          if (!form || typeof form.getSnapshot !== "function") return;
+          var read = function () {
+            try {
+              var snap = form.getSnapshot();
+              if (!snap || snap.status !== "ready") { sync(null); return; }
+              sync(snap.value || null);
+            } catch (e) { sync(null); }
+          };
+          read();
+          if (typeof form.subscribe === "function") {
+            try { stop = form.subscribe(read); } catch (e) { stop = null; }
+          }
+        } catch (e) { /* no form for this namespace */ }
+      });
+    } catch (e) { /* host without conditional injection */ }
+
+    return function () {
+      if (typeof stop === "function") { try { stop(); } catch (e) { /* ignore */ } }
+      teardown();
+    };
+  }
+
   function apply(ctx) {
     var registered = [];
     /** Publish what actually registered, so a missing surface is diagnosable. */
@@ -1658,6 +1806,15 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       // registered in its own quarantine so a host without that slot costs
       // nothing else, and so a pill failure can never remove the tool view.
       try { registerUsagePill(ctx); registered.push("pill"); } catch (e) { /* pill is optional */ }
+      mark();
+
+      // The dashboard entry is config-driven, so it is registered inside its
+      // own quarantine too: a host without configForms (or without the
+      // sidebar slot) keeps the tool view and the pill.
+      try {
+        var disposeDash = watchDashboardEntry(ctx, registered, mark);
+        if (typeof ctx.effect === "function") ctx.effect(function () { return disposeDash; }, "jev-verify: dashboard entry");
+      } catch (e) { /* dashboard entry is optional */ }
       mark();
 
       // The legacy card needs BOTH the slot and the `settingsScope` service.
