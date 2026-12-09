@@ -31,6 +31,9 @@ packages/
     client/              # 浏览器端注入
     bench/               # 基准与端到端脚本
     docs/                # 证据与截图
+    examples/            # 示例
+    scripts/             # 维护脚本
+    test/                # 测试
   aegis/                 # Aegis DSH 专用分叉包（无构建步骤）
     extensions/dsh/      # DSH Cordis 适配器与路由引导
     skills/              # 23 个核心方法论技能
