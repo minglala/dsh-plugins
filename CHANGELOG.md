@@ -2,6 +2,12 @@
 
 本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
 
+## [2.17.0-dsh.4] - 2026-12-09
+
+### Fixed
+
+- **发布分支版本号对齐**：安装源已改为独立发布分支 `release/aegis`（见 README）。此前仅文档变更被同步到该发布分支、版本号仍停留在 2.17.0-dsh.3，DSH 桌面端按新 commit 提示更新，却又因更新后版本号未变化判定更新失败。本版无功能代码变更，仅把该文档变更正式升版发布，使桌面端能正常完成更新校验。
+
 ## [2.17.0-dsh.3] - 2026-12-08
 
 ### Fixed
