@@ -14,6 +14,7 @@ import {
   installBootstrap,
   normalizeFsPath,
   readAegisConfig,
+  readUsingAegisBody,
   shouldSkipBootstrap,
   shouldSkipSkillList,
 } from "../extensions/dsh/bootstrap.js";
@@ -526,7 +527,7 @@ test("skills markdown files contain no dangling docs or non-DSH host references"
   assert.ok(mdFiles.length >= 40);
 
   const forbiddenRe =
-    /docs\/current\/AEGIS_|docs\/adr\/ADR-|docs\/README\.|aegis-update\.py|copilot-tools\.md|codex-tools\.md|antigravity-tools\.md|kimi-code/;
+    /docs\/current\/AEGIS_|docs\/adr\/ADR-|docs\/README\.|aegis-update\.py|copilot-tools\.md|codex-tools\.md|antigravity-tools\.md|kimi-code|\bCodex\b|CLAUDE\.md|AGENTS\.md|fork_turns/;
   const refRe = /(using-aegis\/)?references\/([a-z0-9_.-]+\.md)/g;
 
   for (const file of mdFiles) {
@@ -552,6 +553,44 @@ test("skills markdown files contain no dangling docs or non-DSH host references"
         `Broken reference "${match[0]}" in ${rel} -> missing ${target}`,
       );
     }
+  }
+});
+
+test("compact hot path preserves every full hot-path routing trigger", () => {
+  // Routing keywords that represent a loadable skill or a hard routing contract.
+  // Every trigger present in the full `using-aegis` body must survive the
+  // compact rewrite so the two texts cannot silently drift apart.
+  const routingTriggers = [
+    "brainstorming",
+    "goal-framing",
+    "systematic-debugging",
+    "verification-before-completion",
+    "ui-ux-governance",
+    "Route: fast-path",
+    "Aegis Reason Note",
+    "Change Necessity",
+    "TaskStartSnapshot",
+    "ArchitectureReviewRequired",
+    "CONTEXT-MAP.md",
+    "skill-discipline.md",
+  ];
+  const full = readUsingAegisBody(skillsRoot);
+  const compact = COMPACT_HOT_PATH_BODY;
+  for (const trigger of routingTriggers) {
+    assert.ok(
+      full.includes(trigger),
+      `full hot path itself is missing trigger "${trigger}"`,
+    );
+    assert.ok(
+      compact.includes(trigger),
+      `compact hot path dropped full hot-path trigger "${trigger}"`,
+    );
+  }
+  // Grill keyword set (Chinese + English) must be identical across both.
+  const grillKeywords = ["grill me", "审问我", "盘问我", "拷问我"];
+  for (const kw of grillKeywords) {
+    assert.ok(full.includes(kw), `full hot path missing grill keyword "${kw}"`);
+    assert.ok(compact.includes(kw), `compact hot path dropped grill keyword "${kw}"`);
   }
 });
 
@@ -593,7 +632,87 @@ test("aegis-doctor.py passes default check and --host-profile dsh", () => {
     assert.equal(dshJson.hostProfile, "dsh");
     assert.equal(dshJson.dshProfile.registeredInBundles, true);
     assert.equal(dshJson.dshProfile.cordisPatchConfigured, true);
+    assert.equal(dshJson.dshProfile.aegisConfig.valid, true);
   } finally {
     fs.rmSync(tempProfile, { recursive: true, force: true });
+  }
+});
+
+test("aegis-doctor.py rejects invalid aegis config but treats missing workspaces as advisory", () => {
+  const pythonBin = process.env.PYTHON || "python";
+  const writeProfile = (dir, patchBody) => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "dsh-desktop-test",
+        dsh: { profile: { bundles: ["aegis"] } },
+        dependencies: { aegis: "2.17.0-dsh.5" },
+      }),
+      "utf8",
+    );
+    fs.writeFileSync(path.join(dir, "cordis.patch.yml"), patchBody, "utf8");
+  };
+  const runDoctor = (dir) =>
+    spawnSync(
+      pythonBin,
+      [doctorScript, "--json", "--host-profile", "dsh", "--dsh-profile-dir", dir],
+      { encoding: "utf8" },
+    );
+
+  // Negative: unknown key + invalid enum must fail doctor structurally.
+  const badProfile = fs.mkdtempSync(path.join(os.tmpdir(), "aegis-bad-cfg-"));
+  try {
+    writeProfile(
+      badProfile,
+      [
+        "- id: aegis-method-pack",
+        "  config:",
+        "    activationMode: bogus",
+        "    bogusKey: 1",
+        "    excludeWorkspaces:",
+        "      - C:/definitely/missing/workspace",
+        "",
+      ].join("\n"),
+    );
+    const badRun = runDoctor(badProfile);
+    assert.equal(badRun.status, 1, badRun.stdout);
+    const badJson = JSON.parse(badRun.stdout);
+    assert.equal(badJson.ok, false);
+    assert.match(badJson.error, /unknown config key: bogusKey/);
+    assert.match(badJson.error, /invalid enum activationMode/);
+  } finally {
+    fs.rmSync(badProfile, { recursive: true, force: true });
+  }
+
+  // Advisory: only a missing workspace path; doctor stays ok and records an
+  // advisory check rather than failing (path may live on another machine).
+  const advisoryProfile = fs.mkdtempSync(path.join(os.tmpdir(), "aegis-adv-cfg-"));
+  try {
+    writeProfile(
+      advisoryProfile,
+      [
+        "- id: aegis-method-pack",
+        "  config:",
+        "    compactBootstrap: true",
+        "    excludeWorkspaces:",
+        "      - C:/definitely/missing/workspace",
+        "",
+      ].join("\n"),
+    );
+    const advisoryRun = runDoctor(advisoryProfile);
+    assert.equal(advisoryRun.status, 0, advisoryRun.stderr || advisoryRun.stdout);
+    const advisoryJson = JSON.parse(advisoryRun.stdout);
+    assert.equal(advisoryJson.ok, true);
+    assert.deepEqual(
+      advisoryJson.dshProfile.aegisConfig.missingWorkspaces,
+      ["C:/definitely/missing/workspace"],
+    );
+    const advisoryCheck = advisoryJson.checks.find(
+      (c) => c.name === "dsh-config-workspace-paths",
+    );
+    assert.ok(advisoryCheck, "expected an advisory workspace-path check");
+    assert.equal(advisoryCheck.ok, true);
+  } finally {
+    fs.rmSync(advisoryProfile, { recursive: true, force: true });
   }
 });

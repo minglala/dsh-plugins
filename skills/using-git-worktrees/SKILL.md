@@ -38,12 +38,13 @@ without a per-command directory override.
 Stop on unresolved conflicts, an active merge/rebase/cherry-pick/revert/bisect,
 or an unexplained detached HEAD. A detached HEAD is acceptable only when
 trusted host binding evidence identifies it as the intended state of the
-current managed worktree; Codex-managed worktrees, for example, start detached
-by default. Preserve user state: no automatic stash, reset, clean, broad
-staging, or commit.
+current managed worktree; a host-managed worktree may, for example, start
+detached by default. Preserve user state: no automatic stash, reset, clean,
+broad staging, or commit.
 
 Before deciding necessity or placement, read the smallest relevant project
-`AGENTS.md`, `CLAUDE.md`, current authority, and existing worktree convention.
+authority docs (`CONTEXT-MAP.md` / `CONTEXT.md`, README, ADR), current rules,
+and existing worktree convention.
 Repository policy may require or forbid isolation and owns any approved
 in-repo location; do not discover that policy after creating the checkout.
 
