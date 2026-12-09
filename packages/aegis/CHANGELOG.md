@@ -2,6 +2,17 @@
 
 本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
 
+## [2.17.0-dsh.7] - 2026-12-10
+
+### Reverted
+
+- **撤回 dsh.6 的 CodeGraph/LSP 索引优先引导**：该引导把 `codegraph_explore` 设为排障/审查的默认首选，但其可用性依赖宿主项目已建索引，在未索引或非代码图谱环境下通用性不足。现移除 `dsh-tools.md` 的「Code Intelligence vs Text Search」强制选择顺序，以及 `systematic-debugging/SKILL.md`、`root-cause-tracing.md`、`receiving-code-review/SKILL.md` 三处图谱优先措辞，恢复为宿主无关的通用流程。`dsh-tools.md` 工具名映射表中 `codegraph_*` / `lsp_*` 的中性 `(when active)` 条目保留（仅说明工具存在，不强制首选）。
+
+### Retained (from dsh.6)
+
+- **workspace helper 真实路径消费**：[durable-work-guidance.md](skills/long-task-continuation/durable-work-guidance.md) 顶部路径替换约定保留。
+- **高频技能 DSH 工具名本地化指针**：[executing-plans](skills/executing-plans/SKILL.md)、[requesting-code-review](skills/requesting-code-review/SKILL.md)、[subagent-driven-development](skills/subagent-driven-development/SKILL.md) 的映射指针保留。
+
 ## [2.17.0-dsh.6] - 2026-12-10
 
 本版为**运行时行为增强**（作用于模型实际选工具与执行工作流，非测试/doctor 卫生项）。

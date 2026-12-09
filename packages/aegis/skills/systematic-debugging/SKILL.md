@@ -15,11 +15,6 @@ Bug, failure, or unexpected behavior:
    for the recurrence generator or reaches a T-class boundary.
 2. **Identify owner** — compare working behavior, trace the bad value, locate the
    canonical owner, and treat duplicate owners as a finding.
-   In DSH, locate the owner through the pre-indexed graph first: `codegraph_status`
-   then `codegraph_explore` to follow the call chain (it covers dynamic-dispatch
-   hops grep cannot); fall back to `ops_grep` only for non-symbol tokens (error
-   strings, config keys, log literals) or when the graph is unavailable. See
-   `using-aegis/references/dsh-tools.md` for the full selection order.
 3. **Decide before editing** — Before fixing, run Patch-Shape Triage and Ripple Signal Triage when shared logic,
    contracts, fallbacks, adapters, producer/consumer seams, or source-of-truth
    boundaries are involved. Surface Change Necessity for any new source-code

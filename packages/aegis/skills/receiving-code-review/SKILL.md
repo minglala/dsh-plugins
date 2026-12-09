@@ -89,9 +89,7 @@ IF conflicts with your human partner's prior decisions:
 
 ```
 IF reviewer suggests "implementing properly":
-  find actual usage (DSH: `codegraph_explore` for the symbol's callers/edges,
-  which also catches dynamic-dispatch call sites; use `ops_grep` only for
-  non-symbol references such as string config or route literals)
+  grep codebase for actual usage
 
   IF unused: "This endpoint isn't called. Remove it (YAGNI)?"
   IF used: Then implement properly
