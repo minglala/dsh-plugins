@@ -1,8 +1,9 @@
 > **Maintained fork.** This repository is a personal fork of
 > [xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify) (MIT), maintained by
 > [minglala](https://github.com/minglala). It has **diverged from upstream** and no longer
-> tracks upstream releases. Baseline `0.9.0`; current `0.9.1` fixes the usage panel not
-> refreshing across processes. See [CHANGELOG.md](CHANGELOG.md). Upstream code is otherwise unchanged.
+> tracks upstream releases. Baseline `0.9.0`; current `0.9.3` hardens answer validation,
+> error classification, provider isolation, cancellation propagation, unified per-attempt
+> hard budgets, atomic cross-process persistence, and redaction. See [CHANGELOG.md](CHANGELOG.md). Upstream code is otherwise unchanged.
 
 # dsh-jev-verify
 
