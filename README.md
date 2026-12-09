@@ -13,10 +13,12 @@ DeepSeek Harness（DSH）专用精简与调优分叉版，基于 [GanyuanRan/Aeg
 
 ## 安装
 
+> 安装源是独立发布分支 `release/aegis`：该分支根目录就是 aegis 插件包本体（由 `git subtree split` 从 `packages/aegis` 同步）。不要改用 `#main&path:packages/aegis` —— DSH 桌面端检查更新时只读分支根目录、不解析 monorepo 子目录，会把版本误读为 commit SHA 并拒绝安装。
+
 CLI 管理的 profile（Web / Headless）：
 
 ```bash
-dsh plugin --profile web add "github:minglala/dsh-plugins#main&path:packages/aegis"
+dsh plugin --profile web add "github:minglala/dsh-plugins#release/aegis"
 ```
 
 Electron Desktop（使用宿主内置 `pnpm`，需保持 `package.json` 的 `dsh.profile.bundles` 包含 `"aegis"`）：
@@ -25,7 +27,7 @@ Electron Desktop（使用宿主内置 `pnpm`，需保持 `package.json` 的 `dsh
 NODE="$HOME/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe"
 PNPM="$HOME/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/pnpm/bin/pnpm.mjs"
 cd "$HOME/.dsh/profiles/desktop"
-"$NODE" "$PNPM" add "github:minglala/dsh-plugins#main&path:packages/aegis"
+"$NODE" "$PNPM" add "github:minglala/dsh-plugins#release/aegis"
 ```
 
 ## 配置示例（`cordis.patch.yml`）
