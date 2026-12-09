@@ -84,6 +84,13 @@ root stays on the normal plan path.
 For interface/interaction changes, compose `ui-ux-governance` before affected
 edits and verify the plan's scoped experience criteria at the relevant user seam.
 
+Before a task's first remote/shared-state mutation, broad deletion, secret
+exposure, or third-party code execution, apply
+`using-aegis/references/external-action-gate.md`. Pass the gate before mutation;
+local reversible work skips it. For a behavior-preserving refactor, apply
+`using-aegis/references/behavior-preserving-refactor.md` before the first edit
+and carry its baseline/after evidence into task verification.
+
 For each task:
 1. Mark as in_progress
 2. Follow each step exactly (plan has bite-sized steps)

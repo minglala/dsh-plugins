@@ -48,12 +48,17 @@ else report `needs-verification`.
    repair, also the original end-to-end outcome and preserved behavior. A
    missing seam or blocked automation lowers confidence; give reproducible
    manual steps.
-3. Changed interface or interaction: compose `ui-ux-governance` verification.
-4. Explicit baseline/artifact/owner/contract references, non-trivial code
+3. When explicit acceptance criteria or a requested-outcome list exists, map
+   each item to a specific executed check or reproducible manual result. Read
+   `expanded-closeout.md` for the compact Acceptance Evidence card. Do not
+   replace the user's criteria with easier implementation checks; uncovered
+   items remain `needs-verification`, not complete.
+4. Changed interface or interaction: compose `ui-ux-governance` verification.
+5. Explicit baseline/artifact/owner/contract references, non-trivial code
    complexity, or a Git commit: follow `receipt-detail.md`. New fallback,
    adapter or compatibility logic needs a retired path or retirement trigger;
    `Complexity Closure: exceeded-unresolved` blocks completion.
-5. Report at the smallest level that fits.
+6. Report at the smallest level that fits.
 
 # Report (Aegis Visibility)
 
@@ -72,11 +77,14 @@ become a competing final report.
 | release/merge/publish/readiness/handoff | Readiness Summary |
 | audit/debug/release/long-task review/trace request | Trace Digest |
 | goal/TaskIntentDraft/plan/spec/Slice Card | Goal Closure |
+| explicit acceptance criteria / requested-outcome list | Acceptance Evidence |
+| behavior-preserving refactor | Behavior Preservation |
 | project/domain semantic delta | Context Impact |
 | target `docs/aegis/` changed or work record exists | Workspace Integrity |
 | requirement/product/durable architecture | Baseline/ADR |
 | governance/cleanup/migration/compat/retirement | Governance/Retirement |
 | source-of-truth/irreversible deletion | destructive-action cards |
+| remote/shared-state/bulk/secret/third-party action | External Action Gate |
 | material complexity pressure | Expanded Complexity Detail |
 | high-risk or explicit user request for expanded closeout | applicable cards |
 

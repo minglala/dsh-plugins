@@ -57,7 +57,10 @@ Apply only the relevant profile instead of loading every lens for every task:
 - `existing-system-change`: current state, target state, the delta between
   them, preserved invariants, callers, migration, and retirement;
 - `refactor`: preserved observable behavior, owner/coupling defect, dependency
-  direction, old-path retirement, behavior-preservation evidence;
+  direction, old-path retirement, behavior-preservation evidence; when the
+  request reaches implementation, use
+  `using-aegis/references/behavior-preserving-refactor.md` for baseline and
+  after/differential checks;
 - `public-contract`: consumers, versioning, precedence, errors, compatibility,
   migration, negative cases;
 - `persistence-migration`: data owner, schema evolution, partial migration,

@@ -159,6 +159,11 @@ For interface/interaction work, compose `ui-ux-governance` and carry the accepte
 experience criteria and corresponding checks into affected tasks. Include API
 changes that alter visible states or recovery; keep backend-only work scoped.
 
+For behavior-preserving refactors, carry the preserved surface, baseline checks,
+and after/differential checks from
+`using-aegis/references/behavior-preserving-refactor.md` into the affected tasks.
+Do not let structural cleanup silently become a behavior change.
+
 For maintained source, screen file shape, owner fit, add-in-place risk, and a
 better boundary. With no pressure signal, a compact edit-in-place decision is
 enough. For an ordinary medium/high handoff, state Intent Lock, Scope Fence, Baseline Lock, tests, and drift stop naturally. Load the expanded `Execution Readiness View` only for the auditable handoff triggers below. Neither form is a
