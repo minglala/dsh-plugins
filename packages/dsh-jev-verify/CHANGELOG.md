@@ -3,6 +3,12 @@
 本仓库对上游 [`xienda/dsh-jev-verify`](https://github.com/xienda/dsh-jev-verify) 的改动记录。
 格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本遵循 [SemVer](https://semver.org/)。
 
+## [0.9.2] - 2026-12-09
+
+### Fixed
+
+- **发布分支版本号对齐**：安装源已改为独立发布分支 `release/dsh-jev-verify`。此前仅文档变更被同步到该发布分支、版本号仍停留在 0.9.1，DSH 桌面端按新 commit 提示更新，却又因更新后版本号未变化判定更新失败。本版无功能代码变更，仅把该文档变更正式升版发布。
+
 ## [0.9.1] - 2026-12-06
 
 ### Fixed
