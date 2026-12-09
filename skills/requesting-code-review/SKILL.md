@@ -3,6 +3,8 @@ name: requesting-code-review
 description: "Use when requesting independent code review, after implementation slices, before merging high-risk work, or when verification exposes evidence, baseline, architecture, compatibility, or retirement uncertainty."
 ---
 
+> **DSH 工具名映射：** 本技能中的 `Task tool` 审查者 → `subagent`（独立干净上下文，禁用 `subagent_fork`）；`TodoWrite` → `todo_write`；`AskUserQuestion` → `ask_user_question`。完整映射与子代理上下文契约见 `using-aegis/references/dsh-tools.md`。
+
 # Requesting Code Review
 
 Dispatch a reviewer subagent using the canonical `code-reviewer.md` template to

@@ -2,6 +2,21 @@
 
 本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
 
+## [2.17.0-dsh.6] - 2026-12-10
+
+本版为**运行时行为增强**（作用于模型实际选工具与执行工作流，非测试/doctor 卫生项）。
+
+### Changed
+
+- **CodeGraph/LSP 索引优先于文本检索**：此前 `codegraph_*` / `lsp_*` 仅出现在工具名映射表，23 个技能正文零引导，模型排障/审查默认走多轮 grep。现：
+  - [dsh-tools.md](skills/using-aegis/references/dsh-tools.md) 新增「Code Intelligence vs Text Search」选工具顺序：定位符号/理解流程先 `codegraph_status` → `codegraph_explore`（一次返回符号源码+调用边，含 grep 追不到的动态分派），未索引才 `codegraph_init`，`ops_grep` 仅用于非符号 token（错误串/配置键/日志字面量）；LSP 用于已知符号的诊断/重命名/格式化；编辑后 `codegraph_sync`。
+  - [systematic-debugging/SKILL.md](skills/systematic-debugging/SKILL.md) 第 2 步 Identify owner、[root-cause-tracing.md](skills/systematic-debugging/root-cause-tracing.md) 根因追踪、[receiving-code-review/SKILL.md](skills/receiving-code-review/SKILL.md) YAGNI 用法核查三处工作流，改为优先用代码图谱追调用链/调用方，grep 降级为非符号锚点。
+- **workspace helper 真实路径消费**：[durable-work-guidance.md](skills/long-task-continuation/durable-work-guidance.md) 顶部新增路径替换约定，明确 9 处 `python <aegis-workspace-helper>` 占位符一律替换为本轮引导 Tool Mapping 已注入的绝对路径，免去逐命令手工改路径，并提示无全局 python 时用 `load_workspace_dependencies`。
+
+### Added
+
+- **高频技能 DSH 工具名本地化指针**：在 [executing-plans](skills/executing-plans/SKILL.md)、[requesting-code-review](skills/requesting-code-review/SKILL.md)、[subagent-driven-development](skills/subagent-driven-development/SKILL.md) 三个直接含 `TodoWrite`/`Task tool` 原名的技能 frontmatter 后插入统一映射指针，模型加载具体技能时无需回查参考表即可得到 `todo_write`/`subagent`/`workflow`/`subagent_fork` 的对应关系与上下文隔离契约。
+
 ## [2.17.0-dsh.5] - 2026-12-10
 
 ### Fixed

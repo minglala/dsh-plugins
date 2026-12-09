@@ -6,6 +6,8 @@ Bugs often manifest deep in the call stack (git init in wrong directory, file cr
 
 **Core principle:** Trace backward through the call chain until you find the original trigger, then fix at the source.
 
+**DSH tooling:** Trace the call chain with `codegraph_explore` (confirm indexing via `codegraph_status` first). It returns verbatim symbol source and the call edges in one shot, including dynamic-dispatch and interface hops that a text grep cannot connect. Reserve `ops_grep` for non-symbol anchors such as error strings, config keys, or log literals. After source edits, run `codegraph_sync` before re-exploring.
+
 ## When to Use
 
 ```dot

@@ -3,6 +3,8 @@ name: executing-plans
 description: "Use when executing a written implementation plan across sessions or with review checkpoints. Small or single-slice plans stay inline. For same-session independent tasks, use subagent-driven-development instead."
 ---
 
+> **DSH 工具名映射：** 本技能中的 `TodoWrite` → `todo_write`；`AskUserQuestion` → `ask_user_question`；`Task tool` 独立子代理 → `subagent`（脚本化并行 → `workflow`，显式继承上下文的延续 → `subagent_fork`）。完整映射见 `using-aegis/references/dsh-tools.md`。
+
 # Executing Plans
 
 ## Overview

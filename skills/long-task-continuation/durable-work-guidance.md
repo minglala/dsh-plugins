@@ -4,6 +4,13 @@ This reference preserves conditional durable-record detail. It does not own rout
 implementation authorization, or completion. Load it only through a trigger in
 `SKILL.md` and use only the sections needed by the current lifecycle event.
 
+> **Helper path convention:** every `python <aegis-workspace-helper>` command
+> below uses a placeholder. Replace `<aegis-workspace-helper>` with the exact
+> absolute path injected in this turn's bootstrap **Tool Mapping for DeepSeek
+> Harness** (the resolved `scripts/aegis-workspace.py`). Do not re-discover or
+> hardcode the path per command. If global `python` is missing, use the
+> interpreter from `load_workspace_dependencies`.
+
 ## Contents
 
 1. [Required Artifact Layout](#required-artifact-layout)
