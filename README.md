@@ -377,10 +377,10 @@ enforces only the `node` key, so the real requirement is a host that exposes
 surface at a time (and reports it in `jev_guard_status`) if one is missing.
 
 ```sh
-dsh plugin --profile <profile> add "github:minglala/dsh-plugins#main&path:packages/dsh-jev-verify"
+dsh plugin --profile <profile> add "github:minglala/dsh-plugins#release/dsh-jev-verify"
 ```
 
-> **`#main&path:` is not optional.** pnpm only treats `&path:` as a monorepo subdirectory when a `#ref` is present; without one it pastes the whole string into the repository URL and fails with `ERR_PNPM_GIT_RESOLVE_FAILED`. `#main` selects the branch *and* enables `path` — neither works alone.
+> **The install source is the standalone release branch `release/dsh-jev-verify`.** Its root *is* this plugin package (synced from the monorepo's `packages/dsh-jev-verify` via `git subtree split`), so DSH reads the version straight from the root `package.json`. Do not switch back to `#main&path:packages/dsh-jev-verify` — the DSH desktop updater only reads the branch root and does not resolve monorepo subdirectories; it misreads the version as a commit SHA and refuses to install.
 
 Update to the latest commit after you push:
 
