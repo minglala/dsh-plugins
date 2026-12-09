@@ -17,17 +17,6 @@ import tempfile
 from pathlib import Path
 
 
-KEY_SKILLS = (
-    "using-aegis",
-    "goal-framing",
-    "first-principles-review",
-    "brainstorming",
-    "writing-plans",
-    "systematic-debugging",
-    "recording-architecture-decisions",
-    "verification-before-completion",
-)
-
 STALE_USING_AEGIS_PATTERNS = (
     "brainstorming item 8",
     "If `docs/aegis/` missing → create now",
@@ -140,6 +129,166 @@ def validate_dsh_profile(profile_dir: Path) -> dict[str, object]:
         "dependencySpec": deps.get("aegis") if isinstance(deps, dict) else None,
         "cordisPatchExists": patch_path.is_file(),
         "cordisPatchConfigured": patch_configured,
+    }
+
+
+# Keys accepted by the `aegis-method-pack` Cordis config. Must stay aligned
+# with buildConfigSchema() in extensions/dsh/index.js.
+AEGIS_CONFIG_ENUMS = {
+    "activationMode": ("auto", "explicit"),
+    "tddMode": ("auto", "off"),
+}
+AEGIS_CONFIG_BOOLEANS = (
+    "compactBootstrap",
+    "filterSkillsInExcludedSessions",
+    "hideUsingAegisInAuto",
+)
+AEGIS_CONFIG_LISTS = (
+    "excludeSkills",
+    "excludeSessionPrefixes",
+    "excludeWorkspaces",
+)
+AEGIS_CONFIG_NUMBERS = ("sectionOrder",)
+AEGIS_CONFIG_KEYS = (
+    frozenset(AEGIS_CONFIG_ENUMS)
+    | frozenset(AEGIS_CONFIG_BOOLEANS)
+    | frozenset(AEGIS_CONFIG_LISTS)
+    | frozenset(AEGIS_CONFIG_NUMBERS)
+)
+
+
+def _strip_inline_comment(value: str) -> str:
+    """Drop a trailing `# comment` while keeping `#` inside quoted strings."""
+    in_single = in_double = False
+    for idx, ch in enumerate(value):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            return value[:idx]
+    return value
+
+
+def _coerce_scalar(raw: str) -> object:
+    token = _strip_inline_comment(raw).strip()
+    if not token:
+        return None
+    if (token.startswith('"') and token.endswith('"')) or (
+        token.startswith("'") and token.endswith("'")
+    ):
+        return token[1:-1]
+    low = token.lower()
+    if low in ("true", "false"):
+        return low == "true"
+    try:
+        return int(token)
+    except ValueError:
+        return token
+
+
+def parse_aegis_patch_config(patch_path: Path) -> dict[str, object]:
+    """Extract the `aegis-method-pack` config block from a cordis.patch.yml.
+
+    Zero-dependency indentation parser: it covers only the scalar keys and
+    one-level string lists this plugin's schema actually uses. Anything more
+    exotic (nested maps, flow collections) is intentionally out of scope.
+    """
+    lines = patch_path.read_text(encoding="utf-8").splitlines()
+    config: dict[str, object] = {}
+    in_block = False
+    config_indent: int | None = None
+    current_list_key: str | None = None
+    for raw_line in lines:
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        stripped = raw_line.strip()
+        if indent == 0:
+            if stripped.startswith("- id:"):
+                in_block = "aegis-method-pack" in stripped
+            elif in_block:
+                in_block = False
+            config_indent = None
+            current_list_key = None
+            continue
+        if not in_block:
+            continue
+        # Locate the block's `config:` map; only its children are real settings.
+        if config_indent is None:
+            if stripped == "config:":
+                config_indent = indent
+            continue
+        if indent <= config_indent:
+            # A sibling of `config:` (e.g. `name:`) or block boundary.
+            current_list_key = None
+            continue
+        if stripped.startswith("- "):
+            if current_list_key is not None:
+                config.setdefault(current_list_key, []).append(
+                    _coerce_scalar(stripped[2:])
+                )
+            continue
+        current_list_key = None
+        if ":" not in stripped:
+            continue
+        key, _, value = stripped.partition(":")
+        key = key.strip()
+        token = _coerce_scalar(value)
+        if token is None:
+            config[key] = []
+            current_list_key = key
+        else:
+            config[key] = token
+    return config
+
+
+def validate_aegis_config(config: dict[str, object], profile_dir: Path) -> dict[str, object]:
+    """Validate parsed aegis config; return structured findings (never raises)."""
+    unknown_keys = sorted(k for k in config if k not in AEGIS_CONFIG_KEYS)
+    invalid_enums: list[str] = []
+    invalid_bools: list[str] = []
+    invalid_numbers: list[str] = []
+    invalid_lists: list[str] = []
+    missing_workspaces: list[str] = []
+
+    for key, allowed in AEGIS_CONFIG_ENUMS.items():
+        if key in config and config[key] not in allowed:
+            invalid_enums.append(f"{key}={config[key]!r}")
+    for key in AEGIS_CONFIG_BOOLEANS:
+        if key in config and not isinstance(config[key], bool):
+            invalid_bools.append(f"{key}={config[key]!r}")
+    for key in AEGIS_CONFIG_NUMBERS:
+        if key in config and not isinstance(config[key], int):
+            invalid_numbers.append(f"{key}={config[key]!r}")
+    for key in AEGIS_CONFIG_LISTS:
+        if key in config and (
+            not isinstance(config[key], list)
+            or not all(isinstance(item, str) and item for item in config[key])
+        ):
+            invalid_lists.append(key)
+
+    for raw_ws in config.get("excludeWorkspaces", []) or []:
+        candidate = Path(str(raw_ws)).expanduser()
+        if not candidate.is_absolute():
+            candidate = (profile_dir / candidate).resolve()
+        if not candidate.is_dir():
+            missing_workspaces.append(str(raw_ws))
+
+    errors = (
+        [f"unknown config key: {k}" for k in unknown_keys]
+        + [f"invalid enum {e}" for e in invalid_enums]
+        + [f"non-boolean {b}" for b in invalid_bools]
+        + [f"non-integer {n}" for n in invalid_numbers]
+        + [f"malformed list {k}" for k in invalid_lists]
+        + [f"excludeWorkspaces path not found: {w}" for w in missing_workspaces]
+    )
+    return {
+        "valid": not errors,
+        "parsedKeys": sorted(config.keys()),
+        "unknownKeys": unknown_keys,
+        "missingWorkspaces": missing_workspaces,
+        "errors": errors,
     }
 
 
@@ -456,7 +605,14 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
 
     record("method-pack-root", root.is_dir(), str(root))
     record("skills-directory", skills.is_dir(), str(skills))
-    for skill in KEY_SKILLS:
+    # Dynamic scan: every skill directory must carry a SKILL.md, so newly added
+    # skills enter the doctor check set without touching a hardcoded list.
+    skill_dirs = (
+        sorted(entry.name for entry in skills.iterdir() if entry.is_dir())
+        if skills.is_dir()
+        else []
+    )
+    for skill in skill_dirs:
         record(
             f"skill:{skill}",
             (skills / skill / "SKILL.md").is_file(),
@@ -523,6 +679,36 @@ def perform_check(args: argparse.Namespace) -> dict[str, object]:
                 "detail": profile_dir.as_posix(),
             }
         )
+
+        # Validate the aegis config block inside cordis.patch.yml so a typo or
+        # invalid enum cannot silently disable an exclusion (the dsh.2 bug class).
+        patch_path = profile_dir / "cordis.patch.yml"
+        if patch_path.is_file() and dsh_profile.get("cordisPatchConfigured"):
+            aegis_config = parse_aegis_patch_config(patch_path)
+            config_report = validate_aegis_config(aegis_config, profile_dir)
+            structural_errors = [
+                err for err in config_report["errors"] if "path not found" not in err
+            ]
+            record(
+                "dsh-config-validity",
+                not structural_errors,
+                "; ".join(structural_errors) or "aegis config keys and value types valid",
+            )
+            # Missing workspace dirs are advisory: the path may simply live on
+            # another machine or an unmounted drive, so they must not fail doctor.
+            if config_report["missingWorkspaces"]:
+                checks.append(
+                    {
+                        "name": "dsh-config-workspace-paths",
+                        "ok": True,
+                        "detail": (
+                            "advisory: excludeWorkspaces paths not present on this host: "
+                            + ", ".join(config_report["missingWorkspaces"])
+                        ),
+                    }
+                )
+            dsh_profile["aegisConfig"] = config_report
+
         host_profile_result = {
             "hostProfile": DSH_PROFILE,
             "dshProfile": dsh_profile,

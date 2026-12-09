@@ -2,6 +2,19 @@
 
 本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
 
+## [2.17.0-dsh.5] - 2026-12-10
+
+### Fixed
+
+- **清理技能正文异构宿主引用**：移除 `using-git-worktrees`（Codex 受管 worktree、`AGENTS.md`/`CLAUDE.md`）、`subagent-driven-development`（Codex `fork_turns`）、`receiving-code-review`（`CLAUDE.md` 措辞）共 4 处非 DSH 宿主引用，统一改为 DSH 的 `subagent_fork`、`CONTEXT-MAP.md`/`CONTEXT.md` 等本地语境；并在 Markdown 完整性测试的禁用词正则中加入 `Codex`、`CLAUDE.md`、`AGENTS.md`、`fork_turns` 作为永久门禁。
+- **补齐 full 热路径缺失的完工路由触发器**：`using-aegis/SKILL.md` 第 4 条 Primary Routes 此前缺少 `verification-before-completion`，而 compact 引导已包含，存在方向性漂移；现补齐对齐。
+
+### Added
+
+- **compact/full 热路径防漂移测试**：新增测试断言 full `using-aegis` 正文的全部路由关键词（4 个主路由技能、`ui-ux-governance`、`Route: fast-path` 契约、实现门控三要素、grill 中英文关键词等）在 compact 引导中均有对应，防止两套手工并行文本静默分叉。
+- **doctor 配置合法性校验（`dsh-config-validity`）**：`aegis-doctor.py --host-profile dsh` 新增零依赖的 `cordis.patch.yml` 缩进解析与配置校验——未知键、非法枚举、布尔/数字类型错误、列表结构错误直接判失败；`excludeWorkspaces` 路径在本机不存在仅作 advisory（`dsh-config-workspace-paths`，不判失败，兼容多机/未挂载场景），把 dsh.2 那类「配置写错静默失效」转为显式体检项。
+- **doctor 技能动态扫描**：移除硬编码 `KEY_SKILLS`（原仅覆盖 8/23 个技能），改为扫描 `skills/*/SKILL.md` 目录，新增技能自动纳入体检（检查项由 17 增至 32）。
+
 ## [2.17.0-dsh.4] - 2026-12-09
 
 ### Fixed

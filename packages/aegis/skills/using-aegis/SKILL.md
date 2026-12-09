@@ -52,7 +52,7 @@ current evidence; no extra approval, six-item report or exhaustive trace is requ
    README/ADR/rule/baseline sections, else a bounded index-first scan. Do not
    recursively read all linked docs. Non-trivial work passively use relevant
    `CONTEXT-MAP.md`/`CONTEXT.md`; model semantic conflicts only when found.
-4. Primary routes: `grill me`/`grill this plan`/`审问我`/`盘问我`/`拷问我` -> `brainstorming` (literal/explanatory uses do not); `/aegis-goal` or `Aegis goal:` -> `goal-framing`. Bug, failure, regression, or unexpected behavior routes to `systematic-debugging`.
+4. Primary routes: `grill me`/`grill this plan`/`审问我`/`盘问我`/`拷问我` -> `brainstorming` (literal/explanatory uses do not); `/aegis-goal` or `Aegis goal:` -> `goal-framing`. Bug, failure, regression, or unexpected behavior routes to `systematic-debugging`. Completion, fixed, passing, verified, or release/merge-ready claims route to `verification-before-completion`.
 5. Implementation only: Classify before implementation. Low stays owner-local;
    Medium/high: baseline read-set + plan. Spec Brief or Design Spec only for
    ambiguous/contract/cross-module medium/high work. TDD: off=no auto route/load; auto=risk-based strict/light/skipped; explicit strict applies.

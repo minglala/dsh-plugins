@@ -68,8 +68,10 @@ Do not paste full chat transcripts, full session history, or unbounded logs into
 hints, and explicit unsafe assumptions.
 
 Start every implementer and reviewer with a fresh context window, not a fork of
-this conversation. Some hosts fork the parent conversation by default; request
-a fresh start explicitly (see the host tool reference, e.g. Codex `fork_turns`).
+this conversation. In DSH, dispatch independent implementers and reviewers with
+the `subagent` tool (fresh isolated context); reserve `subagent_fork` for
+continuations that explicitly inherit this conversation. Never use
+`subagent_fork` for blind/independent review or implementation.
 
 ### Slice Lifecycle and Result Trust
 
