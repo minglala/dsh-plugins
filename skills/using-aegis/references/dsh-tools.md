@@ -19,16 +19,6 @@ Aegis skills use Claude Code tool names by default. When running inside DeepSeek
 | Code intelligence (when active) | `codegraph_explore` / `codegraph_status`, `lsp_diagnostics` / `lsp_symbols` / `lsp_format` / `lsp_rename` |
 | Final user file handoff | `present` |
 
-## Code Intelligence vs Text Search (tool selection order)
-
-DSH exposes both a pre-indexed code graph and raw text tools. They are not interchangeable; choose by what the task needs, defaulting to the graph for symbol/call work.
-
-1. **Need to locate a symbol, understand a flow, or read code you can name** -> first call `codegraph_status` to confirm the project is indexed, then `codegraph_explore`. One call returns the relevant symbols' verbatim source plus the call paths between them, including dynamic-dispatch hops that text search cannot follow.
-2. **Project not indexed** -> run `codegraph_init` once if the task is real code work, then use `codegraph_explore`. Do not re-derive structure with dozens of grep/glob round-trips.
-3. **Fall back to `ops_grep` / `ops_glob` only when** the target is a non-symbol token (config key, error string, log literal, comment), the graph is unavailable and cannot be initialized, or you need raw text outside indexed source. Never grep/glob first merely to "find the files" when a symbol or flow can be named.
-4. **LSP for editor-grade actions on a known symbol**: `lsp_diagnostics` (errors/warnings), `lsp_symbols` (outline/workspace symbol search), `lsp_format`, `lsp_rename` (server-verified workspace edit), `lsp_code_action`, `lsp_signature` / `lsp_completion`, `lsp_inlay_hints`. LSP roots stay bound to the session's initial workspace (see Workspace boundary below).
-5. After editing source, run `codegraph_sync` so later `codegraph_explore` calls reflect the new code.
-
 ## Subagent Context & Reviewer Dispatch
 
 Aegis keeps reviewer and implementer prompts in skill-local templates (such as `skills/requesting-code-review/code-reviewer.md`, `skills/subagent-driven-development/implementer-prompt.md`, `spec-reviewer-prompt.md`, and `code-quality-reviewer-prompt.md`).
