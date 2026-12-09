@@ -20,7 +20,7 @@ This skill is host maintenance. Do not write `docs/aegis/` or edit the target pr
 ### 1. CLI-Managed DSH Profile (Web / Headless)
 
 ```bash
-dsh plugin --profile <profile> add "github:minglala/dsh-plugins#main&path:packages/aegis"
+dsh plugin --profile <profile> add "github:minglala/dsh-plugins#release/aegis"
 ```
 
 ### 2. DSH Desktop (Electron) Profile
@@ -31,7 +31,7 @@ Use the host's bundled Node and pnpm (keeping `"aegis"` registered in `package.j
 NODE="$HOME/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe"
 PNPM="$HOME/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/pnpm/bin/pnpm.mjs"
 cd "$HOME/.dsh/profiles/desktop"
-"$NODE" "$PNPM" add "github:minglala/dsh-plugins#main&path:packages/aegis"
+"$NODE" "$PNPM" add "github:minglala/dsh-plugins#release/aegis"
 ```
 
 ### 3. Local Development Checkout

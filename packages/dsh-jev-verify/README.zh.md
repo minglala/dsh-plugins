@@ -192,10 +192,10 @@ TypeSafe AI（创始人 Diogo Almeida，前 OpenAI、ChatGPT 研究方向）于 
 要求 Node >= 20，dsh >= 0.1.5-rc.2。`engines.dsh` 是**建议性**的：npm 只强制 `node` 键，真正的门槛是宿主提供 `dsh-tools` 0.1.5-rc.2 与 `settings` 服务——缺哪个就只降级哪个界面（并在 `jev_guard_status` 里报出来）。
 
 ```sh
-dsh plugin --profile <profile> add "github:minglala/dsh-plugins#main&path:packages/dsh-jev-verify"
+dsh plugin --profile <profile> add "github:minglala/dsh-plugins#release/dsh-jev-verify"
 ```
 
-> **`#main&path:` 不能省。** pnpm 只有在 `#ref` 存在时，才会把 `&path:` 当作 monorepo 子目录解析；不带 ref 会整串拼进仓库 URL 并报 `ERR_PNPM_GIT_RESOLVE_FAILED`。`#main` 同时指定分支，二者缺一不可。
+> **安装源是独立发布分支 `release/dsh-jev-verify`。** 该分支根目录就是本插件包本体（由 `git subtree split` 从 monorepo 的 `packages/dsh-jev-verify` 同步），DSH 读根目录 `package.json` 即可识别版本。不要改用 `#main&path:packages/dsh-jev-verify` —— DSH 桌面端检查更新时只读分支根目录、不解析 monorepo 子目录，会把版本误读为 commit SHA 并拒绝安装。
 
 更新到最新版（推送新 commit 后）：
 

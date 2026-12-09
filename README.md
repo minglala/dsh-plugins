@@ -11,6 +11,17 @@ Personal [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (ds
 | [`dsh-jev-verify`](packages/dsh-jev-verify) | 0.9.1 | Jev（TypeSafe System One）判定模型接入：7 个工具 + 自动护栏 + 用量面板。**含跨进程刷新修复。** |
 | [`aegis`](packages/aegis) | 2.17.0-dsh.3 | Aegis Method Pack 的 DSH 专用裁剪调优版：静态精简 `systemPrompt.section` 路由、会话/目录双重隔离、DSH 参考闭环与配置优先级修复。 |
 
+## 安装
+
+每个插件有独立的发布分支（分支根目录就是插件包本体，由 `git subtree split` 从 `packages/<name>` 同步），安装与更新都指向发布分支，不要用 `#main&path:` 子目录形式：DSH 桌面端检查更新时只读分支根目录、不解析 monorepo 子目录，会把版本误读为 commit SHA 并拒绝安装。
+
+```sh
+dsh plugin --profile <profile> add "github:minglala/dsh-plugins#release/dsh-jev-verify"
+dsh plugin --profile <profile> add "github:minglala/dsh-plugins#release/aegis"
+```
+
+更新：`dsh plugin --profile <profile> update <插件名>`。
+
 ## 结构
 
 ```
@@ -34,6 +45,7 @@ packages/
   `~/.dsh/profiles/<profile>/node_modules/<name>`，在
   `cordis.patch.yml` 里按包内 `cordis.patch.yml` 的写法插入。
 - **改完必须重启 DSH**：插件在宿主启动时装配，刷新页面不够。
+- **发布同步**：在 `main` 上改完某插件后，必须把子目录同步到它的发布分支，桌面端才能检查到更新：`git subtree push --prefix=packages/<name> origin release/<name>`。
 
 ## 来源与许可
 
