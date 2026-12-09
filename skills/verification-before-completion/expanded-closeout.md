@@ -38,6 +38,28 @@ Goal Closure:
 Whole-task, current-task, and slice evidence are distinct; a lower boundary
 cannot silently satisfy a higher one.
 
+## Acceptance Evidence
+
+When the approved request, spec, plan, or `TaskIntentDraft` contains explicit
+acceptance criteria or a requested-outcome list, trace each item to an executed
+check or reproducible manual result. This card supplements the single receipt;
+it is not a second completion owner.
+
+```text
+Acceptance Evidence:
+- AC-1: <criterion> -> <test/check/manual observation> -> pass | fail | unverified
+- AC-2: <criterion> -> <test/check/manual observation> -> pass | fail | unverified
+- Uncovered / Excluded: <item + reason>
+- Requirement Status: satisfied | needs-verification | scope-exceeded
+```
+
+Do not infer satisfaction from implementation presence, a test count, a green
+suite outside the criterion's scope, or an unchecked manual assumption. A
+criterion may reuse sufficient existing evidence; do not rerun it merely to
+fill the card. A failed or uncovered required item blocks a complete claim and
+must be named in the final response. User-authorized deferral changes scope; it
+does not retroactively mark the item passed.
+
 ## Context Impact
 
 Use only when project/domain semantics changed or were acceptance evidence.
@@ -53,6 +75,15 @@ changed, or a work record exists. For a work record, run `python <aegis-workspac
 <aegis-workspace-helper> check --root <target-project-root>`. Report work record,
 results, target root, and the structural-only boundary: these commands prove
 structure, not evidence sufficiency, semantic correctness, or completion.
+
+## External Action Closure
+
+When the work performed a remote/shared-state, broad deletion, secret-related,
+or third-party execution action, carry its decision and readback into the same
+receipt: concrete action/target/environment, authorization basis, blast radius,
+rollback/backup state, and post-action evidence. Apply
+`using-aegis/references/external-action-gate.md` before the action; this section
+only closes the loop and does not grant retroactive authorization.
 
 ## Baseline and ADR Closure
 

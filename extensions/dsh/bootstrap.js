@@ -10,13 +10,13 @@ const DEFAULT_EXCLUDED_PREFIXES = ["msgw-", "mnemon-"];
 /** Compact `using-aegis` routing prompt tailored for DSH auto-mode KV-cache efficiency. */
 export const COMPACT_HOT_PATH_BODY = `## Hot Path
 
-1. **Hierarchy & Fidelity**: Host/user/project rules outrank Aegis. Deliver requested outcome within scope; clarify material ambiguity before dependent writes; fix bug classes at canonical owners; cite inspected basis/limits (code, tests, runtime, docs, inference).
-2. **Minimal Loading**: Load only the smallest explicit/relevant skill; else fast path. Compose \`ui-ux-governance\` for UI/state/recovery changes.
-3. **Project Context**: Check authority indexes & README/ADR/rules first, else bounded index-first scan (no recursive doc crawl); respect \`CONTEXT-MAP.md\` / \`CONTEXT.md\`.
-4. **Primary Routes**: \`grill me\`/\`grill this plan\`/\`审问我\`/\`盘问我\`/\`拷问我\` -> \`brainstorming\` (non-literal); \`/aegis-goal\` / \`Aegis goal:\` -> \`goal-framing\`; bug/failure/regression -> \`systematic-debugging\`; completion/fixed/passing/release claim -> \`verification-before-completion\`.
-5. **Implementation Gates** (skip for Q&A/read-only): Classify complexity first (low = owner-local; medium/high = baseline + plan; Spec Brief/Design Spec only for ambiguous/contract/cross-module work). TDD: \`off\` skips auto TDD; \`auto\` = risk-based; explicit applies. Before writes: \`Change Necessity\`, \`TaskStartSnapshot\`, \`ArchitectureReviewRequired\`; no ceremony-only branches/worktrees.
-6. **Visibility & Lazy Workspace**: Briefly explain Aegis shaping on non-tiny work (\`Trace Digest\` only when asked or audit/release/long-task review). \`docs/aegis/\` is lazy: Q&A/fast-path write zero workspace files.
-7. **Evidence & References**: Summarize/index large outputs before excerpts. Read \`using-aegis/references/skill-discipline.md\` or \`using-aegis/references/dsh-tools.md\` only for detailed routing, re-entry, or DSH host boundaries.
+1. **Hierarchy & Fidelity**: Host/user/project rules outrank Aegis. Deliver scope; clarify material ambiguity before dependent writes; fix canonical owners; cite basis/limits (code, tests, runtime, docs, inference).
+2. **Minimal Loading**: Smallest relevant skill; else fast path. Compose \`ui-ux-governance\` for UI/state/recovery. Refactor/move/split/rename that must preserve behavior -> read \`using-aegis/references/behavior-preserving-refactor.md\` before edits.
+3. **Project Context**: Authority indexes/README/ADR/rules first; else bounded index-first scan (no recursive docs); respect \`CONTEXT-MAP.md\`/\`CONTEXT.md\`.
+4. **Primary Routes**: \`grill me\`/\`grill this plan\`/\`审问我\`/\`盘问我\`/\`拷问我\` -> \`brainstorming\` (non-literal); \`/aegis-goal\`/\`Aegis goal:\` -> \`goal-framing\`; bug/failure/regression -> \`systematic-debugging\`; completion/fixed/passing/release -> \`verification-before-completion\`.
+5. **Implementation Gates** (skip Q&A/read-only): Classify (low=owner-local; medium/high=baseline+plan; Spec Brief/Design Spec only for ambiguous/contract/cross-module). TDD: \`off\` skips auto; \`auto\` risk-based; explicit applies. Before writes: \`Change Necessity\`, \`TaskStartSnapshot\`, \`ArchitectureReviewRequired\`; no ceremony branches/worktrees. Remote/shared-state, broad deletion, secrets, third-party code -> \`External Action Gate\` (\`using-aegis/references/external-action-gate.md\`).
+6. **Visibility & Lazy Workspace**: Briefly explain Aegis on non-tiny work (\`Trace Digest\` only when asked/audit/release/long-task). \`docs/aegis/\` lazy: Q&A/fast-path write zero workspace files.
+7. **Evidence & References**: Index large outputs first. Read \`using-aegis/references/skill-discipline.md\` or \`using-aegis/references/dsh-tools.md\` only for routing, re-entry, or DSH boundaries.
 
 Contract: only a real fast path emits \`Route: fast-path\` and an \`Aegis Reason Note\`; a routed skill owns its next-stage contract.`;
 

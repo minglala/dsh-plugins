@@ -594,6 +594,68 @@ test("compact hot path preserves every full hot-path routing trigger", () => {
   }
 });
 
+test("external action, acceptance evidence, and refactor guidance is reachable and host-neutral", () => {
+  const read = (rel) => fs.readFileSync(path.join(skillsRoot, rel), "utf8");
+  const compact = COMPACT_HOT_PATH_BODY;
+  const full = readUsingAegisBody(skillsRoot);
+
+  const externalRef = "using-aegis/references/external-action-gate.md";
+  const refactorRef = "using-aegis/references/behavior-preserving-refactor.md";
+  assert.ok(fs.existsSync(path.join(skillsRoot, externalRef)));
+  assert.ok(fs.existsSync(path.join(skillsRoot, refactorRef)));
+
+  // Full hot path uses skill-relative refs; compact uses pack-relative refs.
+  for (const trigger of ["External Action Gate", "references/external-action-gate.md"]) {
+    assert.ok(full.includes(trigger), `full hot path missing ${trigger}`);
+  }
+  for (const trigger of ["External Action Gate", externalRef]) {
+    assert.ok(compact.includes(trigger), `compact hot path missing ${trigger}`);
+  }
+  for (const trigger of ["behavior-preserving-refactor.md", "must preserve behavior"]) {
+    assert.ok(full.includes(trigger), `full hot path missing ${trigger}`);
+    assert.ok(compact.includes(trigger), `compact hot path missing ${trigger}`);
+  }
+  assert.ok(compact.includes("Remote/shared-state"));
+
+  const execution = read("executing-plans/SKILL.md");
+  const finishing = read("finishing-a-development-branch/SKILL.md");
+  const verification = read("verification-before-completion/SKILL.md");
+  const closeout = read("verification-before-completion/expanded-closeout.md");
+  const planning = read("writing-plans/SKILL.md");
+  const design = read("brainstorming/expanded-design-guidance.md");
+
+  for (const text of [execution, finishing]) {
+    assert.ok(text.includes(externalRef), "execution owner missing external-action reference");
+    assert.match(text, /Before|before/);
+  }
+  for (const text of [verification, closeout]) {
+    assert.ok(text.includes("Acceptance Evidence"), "completion owner missing acceptance trace");
+    assert.ok(text.includes("needs-verification"), "uncovered acceptance must not close");
+  }
+  for (const text of [execution, planning, design]) {
+    assert.ok(text.includes(refactorRef), "refactor owner missing behavior-preservation reference");
+  }
+
+  // Portability: no host-specific command, optional capability, or hard hook.
+  const portableRefs = [read(externalRef), read(refactorRef)];
+  for (const text of portableRefs) {
+    assert.doesNotMatch(text, /codegraph_|lsp_|ops_bash|messenger_ask|subagent_fork|workflow\s*\(/);
+    assert.doesNotMatch(text, /always\s+ask|every\s+(?:push|commit|edit)/i);
+  }
+  const external = portableRefs[0];
+  assert.ok(external.includes("host approval replacement"));
+  assert.ok(external.includes("Data Destruction Guard"));
+  assert.ok(external.includes("separate gates"));
+  assert.ok(external.includes("named, regenerable build outputs"));
+  const refactor = portableRefs[1];
+  assert.ok(refactor.includes("Before Editing"));
+  assert.ok(
+    ["Baseline Evidence", "After Evidence", "Uncovered Behavior"].every((needle) =>
+      refactor.includes(needle),
+    ),
+  );
+});
+
 test("aegis-doctor.py passes default check and --host-profile dsh", () => {
   const pythonBin = process.env.PYTHON || "python";
   const baseRun = spawnSync(pythonBin, [doctorScript, "--json"], {

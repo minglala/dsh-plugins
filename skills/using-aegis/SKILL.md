@@ -47,7 +47,9 @@ current evidence; no extra approval, six-item report or exhaustive trace is requ
 1. User/project instructions outrank Aegis.
 2. Load only the smallest explicitly requested or clearly relevant skill/reference;
    otherwise stay on the fast path. Compose `ui-ux-governance` for UI/UX effects;
-   retain task ownership and scope.
+   retain task ownership and scope. For a structural refactor/move/split/rename
+   that must preserve behavior, read
+   `references/behavior-preserving-refactor.md` before editing.
 3. Active codebase question/"what next": use the authority index and relevant
    README/ADR/rule/baseline sections, else a bounded index-first scan. Do not
    recursively read all linked docs. Non-trivial work passively use relevant
@@ -57,6 +59,9 @@ current evidence; no extra approval, six-item report or exhaustive trace is requ
    Medium/high: baseline read-set + plan. Spec Brief or Design Spec only for
    ambiguous/contract/cross-module medium/high work. TDD: off=no auto route/load; auto=risk-based strict/light/skipped; explicit strict applies.
    Pure explanation and read-only diagnosis skip implementation/TDD/write gates.
+   Before remote/shared-state mutation, broad deletion, secret exposure, or
+   third-party code execution, apply `External Action Gate` from
+   `references/external-action-gate.md`; local reversible work skips it.
 6. For writes, the owner workflow surfaces Change Necessity, records
    `TaskStartSnapshot`, and decides `ArchitectureReviewRequired`; ceremony alone
    never creates a branch/worktree.

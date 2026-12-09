@@ -59,6 +59,11 @@ Push, PR, remote deletion, release, and force operations require explicit user
 authorization. Discard requires a fresh, exact typed confirmation naming branch,
 worktree path, and commits/delta to lose. Generic agreement is insufficient.
 
+Before the first such action, apply
+`using-aegis/references/external-action-gate.md` to the concrete branch, remote,
+environment, and cleanup scope. Do not replace the gate with the general
+completion receipt; use the existing Data Destruction Guard for persistent data.
+
 ## Step 4: Execute Without Hidden Mutation
 
 ### Local merge

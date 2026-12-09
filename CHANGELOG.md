@@ -2,6 +2,28 @@
 
 本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
 
+## [2.17.0-dsh.8] - 2026-12-10
+
+### Added
+
+- **外部副作用行动预检（External Action Gate）**：新增
+  [references/external-action-gate.md](skills/using-aegis/references/external-action-gate.md)，对远端/共享状态写入、发布部署、广泛删除、密钥暴露及第三方代码执行统一检查授权范围、影响面、可逆性与就绪证据。支持 `proceed | narrow | ask | stop`，重复同一已通过动作不重复弹卡；这是提示层决策辅助，不替代宿主审批、不增加强制拦截 Hook，也不要求每次普通提交都确认。
+- **验收标准到验证证据追踪（Acceptance Evidence）**：在
+  [verification-before-completion/SKILL.md](skills/verification-before-completion/SKILL.md)
+  与 [expanded-closeout.md](skills/verification-before-completion/expanded-closeout.md)
+  增加条件式 Acceptance Evidence 卡，把明确验收条件逐项映射到已执行测试、检查或可复现人工观察；未覆盖项必须标记 `needs-verification`，不能用测试数量、实现存在或全绿但无关的套件替代验收。并入现有完工回执，不新增报告所有者。
+- **普通重构行为保持工作流**：新增
+  [references/behavior-preserving-refactor.md](skills/using-aegis/references/behavior-preserving-refactor.md)，定义改前保留表面、基线证据、最小结构变换，以及改后同一输入/检查或差分对照。中高风险或弱覆盖重构输出 Behavior Preservation 卡；小范围且覆盖充分的重构只走普通回执。直接重构请求、规划、执行和收口均可触达，且不依赖任何可选宿主工具。
+
+### Changed
+
+- **入口接入而不新增目录项**：在 `using-aegis` 完整热路径与 DSH compact 引导中加入 External Action Gate 和行为保持重构的最短触发句；`executing-plans`、`finishing-a-development-branch`、`writing-plans`、`brainstorming` 按职责引用对应参考。技能目录仍为 23 项，无新增 description 常驻成本。
+- **常驻引导预算保持**：通过压缩冗余措辞，compact bootstrap 实测 3,590 字符，仍低于既有 3,600 字符门槛；`Route: fast-path` 契约保留。
+
+### Tests
+
+- [test/dsh-adapter.test.mjs](test/dsh-adapter.test.mjs) 新增可达性与通用性门禁：两个参考文件存在、compact/full 热路径及执行/规划/收口入口可达、未覆盖验收不得关闭、参考不含 `codegraph_`/`lsp_`/DSH 专用命令等可选依赖。测试总数 11 -> 12；doctor 检查项 32 -> 34（新参考自动纳入）。
+
 ## [2.17.0-dsh.7] - 2026-12-10
 
 ### Reverted
