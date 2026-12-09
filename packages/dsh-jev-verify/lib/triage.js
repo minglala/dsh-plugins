@@ -182,14 +182,18 @@ export function createTriageModule({ requestSystemOne }) {
       } catch { /* logging must never break the step */ }
     }
 
-    async function ask(text) {
+    const resolveOpts = () => (typeof options === "function" ? options() : options);
+
+    async function ask(text, callerSignal) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const combined = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal;
+      const optsNow = resolveOpts();
       try {
         const { body, latencyMs } = await requestSystemOne(
-          Object.assign({}, options, { toolName: "jev auto-triage" }),
-          { state: compressTriageState(text), model: options.model, questions: TRIAGE_QUESTIONS },
-          controller.signal,
+          Object.assign({}, optsNow, { toolName: "jev auto-triage" }),
+          { state: compressTriageState(text), model: optsNow.model, questions: TRIAGE_QUESTIONS },
+          combined,
         );
         return { answers: body?.answers ?? {}, latencyMs: Number.isFinite(latencyMs) ? latencyMs : null, usage: body?.usage ?? null };
       } finally {
@@ -213,7 +217,7 @@ export function createTriageModule({ requestSystemOne }) {
         }
         let result;
         try {
-          result = await ask(text);
+          result = await ask(text, signal);
         } catch (error) {
           const message = String(error?.message ?? error);
           // A missing key is a configuration state, not an incident: say it once.

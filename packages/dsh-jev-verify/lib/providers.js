@@ -23,14 +23,39 @@
  *     implemented tolerantly (accept several field spellings) and fail LOUDLY
  *     with the raw response when nothing parses — a guess is never reported as
  *     an answer.
- *   - Never fake a confidence. Each provider reports `confidenceKind`, and the
- *     tools surface it: calibrated (System One), self-reported (an LLM's own
+ *   - Never fake a confidence. Only System One is calibrated. Each other
+ *     provider reports its own `confidenceKind`: self-reported (an LLM's own
  *     number), nli-score (a classifier's softmax), or none.
- *   - Never fake a price. Cost is only computed for providers whose price we
- *     actually know; everything else reports 0 tokens priced and says so.
+ *   - Never fake a price or token count. Cost is settled only from provider
+ *     evidence or a caller-supplied price; unknown stays unknown, never zero-priced.
  *
  * @module dsh-jev-verify/providers
  */
+
+import { redactText } from "./redact.js";
+
+/** Require one valid, non-refused, type-correct answer for every requested question. */
+export function assertCompleteAnswers(answers, questions) {
+  const invalid = Object.keys(questions ?? {}).filter((name) => {
+    const answer = answers?.[name];
+    if (!answer || typeof answer !== "object" || answer.refusal) return true;
+    const question = questions[name];
+    if (!question || answer.type !== question.type) return true;
+    if (question.type === "noul") return typeof answer.noul !== "boolean" && (typeof answer.noul !== "number" || !Number.isFinite(answer.noul) || answer.noul < 0 || answer.noul > 1);
+    if (question.type === "choice") {
+      const criteria = question.criteria;
+      const choices = Array.isArray(criteria) ? criteria : criteria && typeof criteria === "object" ? Object.keys(criteria) : [];
+      return typeof answer.choice !== "string" || !choices.includes(answer.choice);
+    }
+    if (question.type === "score") {
+      const criteria = question.criteria;
+      return typeof answer.score !== "number" || !Number.isFinite(answer.score)
+        || !Array.isArray(criteria) || criteria.length < 2 || answer.score < 0 || answer.score > criteria.length - 1;
+    }
+    return true;
+  });
+  if (invalid.length > 0) throw new Error("missing or invalid answers for: " + invalid.join(", "));
+}
 
 /** Canonical question type -> wire type per provider. */
 const CANONICAL_TYPES = ["noul", "choice", "score"];
@@ -227,15 +252,68 @@ function questionBrief(questions) {
   });
 }
 
+function safeError(label, message, status = null, retryable = false, secrets = []) {
+  let text = redactText(label + " " + message);
+  for (const secret of secrets) {
+    if (typeof secret === "string" && secret.length > 0) text = text.split(secret).join("[REDACTED]");
+  }
+  const error = new Error(text);
+  error.providerStatus = status;
+  error.retryable = retryable;
+  return error;
+}
+
+function safeExcerpt(value, limit, secrets = []) {
+  let text;
+  try { text = typeof value === "string" ? value : JSON.stringify(value); } catch { text = "[UNSERIALIZABLE RESPONSE]"; }
+  text = redactText(text);
+  for (const secret of secrets) {
+    if (typeof secret === "string" && secret.length > 0) text = text.split(secret).join("[REDACTED]");
+  }
+  return text.slice(0, limit);
+}
+
+function errorMessage(error) {
+  return redactText(error instanceof Error ? error.message : String(error));
+}
+
+/** Only transient HTTP failures may try another provider. */
+function retryableStatus(status) {
+  return status === 408 || status === 429 || (status >= 500 && status <= 599);
+}
+
 /**
- * POST JSON and decode JSON, with errors that name the provider and endpoint.
- * Cancellation and timeouts surface as plain Errors the tools already format.
+ * POST JSON with one usage lease per real fetch. Transport failures settle here;
+ * successful transports settle after the handler validates the complete answers.
  */
-async function postJson({ url, headers, payload, signal, timeoutMs, label }) {
+async function postJson({ url, headers, payload, signal, timeoutMs, label, onAttempt, secrets = [] }) {
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   const started = performance.now();
+  let lease;
   let response;
+  let raw = "";
+  const elapsed = () => Math.max(0, Math.round(performance.now() - started));
+  const fail = (message, status = null, retryable = false, kind = "failed") => {
+    const error = safeError(label, message, status, retryable, secrets);
+    try { lease?.settle?.({ latencyMs: elapsed(), error: error.message, status: kind }); } catch { /* preserve transport error */ }
+    throw error;
+  };
+  if (signal?.aborted) fail("aborted by caller", null, false, "cancelled");
+  try {
+    const reservation = await onAttempt?.({ url, provider: label, body: payload });
+    const granted = reservation?.ok === false ? null : reservation?.lease ?? reservation;
+    if (reservation?.ok === false) {
+      throw safeError(label, "request not attempted: " + redactText(reservation?.reason ?? "usage reservation rejected"), null, false, secrets);
+    }
+    if (reservation != null && typeof granted?.settle !== "function") {
+      throw safeError(label, "request not attempted: onAttempt returned no settle lease", null, false, secrets);
+    }
+    lease = granted;
+  } catch (error) {
+    if (error instanceof Error && typeof error.providerStatus !== "undefined") throw error;
+    throw safeError(label, "attempt reservation failed: " + errorMessage(error), null, false, secrets);
+  }
   try {
     response = await fetch(url, {
       method: "POST",
@@ -244,19 +322,17 @@ async function postJson({ url, headers, payload, signal, timeoutMs, label }) {
       body: JSON.stringify(payload),
       signal: combined,
     });
+    raw = await response.text();
   } catch (error) {
-    if (signal?.aborted) throw new Error(label + " aborted by caller");
+    if (signal?.aborted) fail("aborted by caller", null, false, "cancelled");
     if (error?.name === "TimeoutError" || error?.name === "AbortError") {
-      throw new Error(label + " timed out after " + timeoutMs + " ms (endpoint " + url + ").");
+      fail("timed out after " + timeoutMs + " ms (endpoint " + url + ").", null, true, "timeout");
     }
-    throw new Error(label + " request to " + url + " failed: " + String(error));
+    fail("request to " + url + " failed: " + errorMessage(error), null, true, "network_error");
   }
-  const raw = await response.text();
-  const latencyMs = Math.round(performance.now() - started);
+  const latencyMs = elapsed();
   if (!response.ok) {
-    // Turn the common refusals into something the reader can act on. A 451 is a
-    // REGION block (observed live: TypeSafe answers 451 from some networks), not
-    // a bad request — telling the user to check their key there would be wrong.
+    // A 451 is a region block, not a credential failure. Only 408/429/5xx retry.
     let hint = "";
     if (response.status === 451) {
       hint = "\nHint: this provider refuses requests from your region. Switch backends (jev_providers) or point providers.systemone.baseURL at a local System One-compatible server (Ollama 0.35+ serves /v1/systemone).";
@@ -264,18 +340,25 @@ async function postJson({ url, headers, payload, signal, timeoutMs, label }) {
       hint = "\nHint: the credential was rejected. Check the provider's apiKey / apiKeyEnv (jev_providers reports what is configured).";
     } else if (response.status === 404) {
       hint = "\nHint: 404 usually means baseURL or path is wrong for this provider.";
+    } else if (response.status === 429) {
+      const retryAfter = response.headers?.get?.("retry-after");
+      if (typeof retryAfter === "string" && retryAfter.trim().length > 0) {
+        hint = "\nHint: rate limited (Retry-After: " + retryAfter.trim() + ").";
+      }
     } else if (response.status === 503) {
       hint = "\nHint: 503 from a hosted classifier often means the model is cold; retry in ~20 s.";
     }
-    throw new Error(label + " API error (HTTP " + response.status + "): " + raw.slice(0, 400) + "\nEndpoint: " + url + hint);
-  }
+    fail("API error (HTTP " + response.status + "): " + safeExcerpt(raw, 400, secrets) + "\nEndpoint: " + url + hint,
+      response.status, retryableStatus(response.status), "http_error");  }
+  let parsed;
   try {
-    return { body: JSON.parse(raw), latencyMs };
+    parsed = JSON.parse(raw);
   } catch {
-    throw new Error(label + " returned a non-JSON body from " + url + ": " + raw.slice(0, 300));
+    fail("returned a non-JSON body from " + url + ": " + safeExcerpt(raw, 300, secrets), response.status, false, "parse_error");
   }
+  if (signal?.aborted) fail("aborted by caller", null, false, "cancelled");
+  return { body: parsed, latencyMs, settle: (metrics = {}) => lease?.settle?.(metrics) };
 }
-
 /**
  * Build the provider dispatcher.
  *
@@ -283,39 +366,40 @@ async function postJson({ url, headers, payload, signal, timeoutMs, label }) {
  * @returns {{ ids: string[], presets: object, decide: Function, describe: Function }}
  */
 export function createProviderModule({ defaultTimeoutMs, userAgent }) {
+  /** Validate a normalized map and record exactly one successful attempt. */
+  function complete(answers, failed, questions, settle, latencyMs, usage, secrets) {
+    try {
+      assertCompleteAnswers(answers, questions);
+    } catch (error) {
+      const safe = safeError("provider", errorMessage(error), null, false, secrets);
+      try { settle?.({ latencyMs, error: safe.message, status: "failed" }); } catch { /* preserve validation error */ }
+      throw safe;
+    }
+    settle?.({ latencyMs, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, status: "ok" });
+  }
+
   /**
    * System One camp: POST {base}/systemone with the canonical body. Covers Jev
    * and every server that adopted its interface (Foundry, Clef, Ollama 0.35,
    * Telnyx, Upstage, LLM Gateway, Kev, Strands Decider).
    */
-  async function systemone({ provider, options, body, signal }) {
+  async function systemone({ provider, body, signal, onAttempt }) {
     const base = baseOf(provider.baseURL, "https://api.typesafe.ai/v1");
     const url = base + "/systemone";
     const headers = { "user-agent": userAgent };
     if (provider.apiKey) headers.authorization = "Bearer " + provider.apiKey;
-    const payload = { state: body.state, model: body.model, questions: body.questions };
-    const { body: parsed, latencyMs } = await postJson({
-      url,
-      headers,
-      payload,
-      signal,
+    const payload = { state: body.state, model: provider.model ?? body.model, questions: body.questions };
+    const { body: parsed, latencyMs, settle } = await postJson({
+      url, headers, payload, signal,
       timeoutMs: provider.timeoutMs ?? defaultTimeoutMs,
-      label: provider.id,
+      label: provider.id, onAttempt, secrets: provider.apiKey ? [provider.apiKey] : [],
     });
     const { answers, failed } = normalizeAnswers(parsed?.answers, body.questions);
-    if (Object.keys(answers).length === 0) {
-      throw new Error("systemone(" + provider.id + ") returned no recognizable answers from " + url + ": " + JSON.stringify(parsed).slice(0, 400));
-    }
+    const usage = parsed?.usage ?? { input_tokens: 0, output_tokens: 0 };
+    complete(answers, failed, body.questions, settle, latencyMs, usage, provider.apiKey ? [provider.apiKey] : []);
     return {
-      body: {
-        model: parsed?.model ?? body.model,
-        answers,
-        usage: parsed?.usage ?? { input_tokens: 0, output_tokens: 0 },
-        ...failed.length > 0 ? { unparsed: failed } : {},
-      },
-      latencyMs,
-      endpoint: url,
-      confidenceKind: "calibrated",
+      body: { model: parsed?.model ?? payload.model, answers, usage, ...(failed.length > 0 ? { unparsed: failed } : {}) },
+      latencyMs, endpoint: url, confidenceKind: "calibrated", requests: 1,
     };
   }
 
@@ -324,7 +408,7 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
    * the canonical JSON; its confidence is whatever it reports, so the result is
    * labelled `self-reported` rather than calibrated.
    */
-  async function openaiChat({ provider, options, body, signal }) {
+  async function openaiChat({ provider, body, signal, onAttempt }) {
     const base = baseOf(provider.baseURL, "https://api.openai.com/v1");
     const url = base + "/chat/completions";
     const headers = { "user-agent": userAgent };
@@ -351,21 +435,23 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
           ? { response_format: { type: "json_object" } }
           : {},
     };
-    const { body: parsed, latencyMs } = await postJson({
-      url,
-      headers,
-      payload,
-      signal,
+    const secrets = provider.apiKey ? [provider.apiKey] : [];
+    const { body: parsed, latencyMs, settle } = await postJson({
+      url, headers, payload, signal,
       timeoutMs: provider.timeoutMs ?? defaultTimeoutMs,
-      label: provider.id,
+      label: provider.id, onAttempt, secrets,
     });
     const message = parsed?.choices?.[0]?.message;
     const content = typeof message?.content === "string" ? message.content : "";
     if (typeof message?.refusal === "string" && message.refusal.length > 0) {
-      throw new Error("openai-chat(" + provider.id + ") refused: " + message.refusal);
+      const error = safeError("openai-chat(" + provider.id + ")", "refused: " + message.refusal, null, false, secrets);
+      try { settle?.({ latencyMs, error: error.message, status: "failed" }); } catch { /* preserve refusal */ }
+      throw error;
     }
     if (content.trim().length === 0) {
-      throw new Error("openai-chat(" + provider.id + ") returned an empty message from " + url + ": " + JSON.stringify(parsed).slice(0, 300));
+      const error = safeError("openai-chat(" + provider.id + ")", "returned an empty message from " + url + ": " + safeExcerpt(parsed, 300, secrets), null, false, secrets);
+      try { settle?.({ latencyMs, error: error.message, status: "failed" }); } catch { /* preserve error */ }
+      throw error;
     }
     let decoded;
     try {
@@ -373,26 +459,17 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
       const cleaned = content.replace(/^\s*```(?:json)?/i, "").replace(/```\s*$/, "").trim();
       decoded = JSON.parse(cleaned);
     } catch {
-      throw new Error("openai-chat(" + provider.id + ") did not return JSON: " + content.slice(0, 300));
+      const error = safeError("openai-chat(" + provider.id + ")", "did not return JSON: " + safeExcerpt(content, 300, secrets), null, false, secrets);
+      try { settle?.({ latencyMs, error: error.message, status: "failed" }); } catch { /* preserve parse error */ }
+      throw error;
     }
     const { answers, failed } = normalizeAnswers(decoded?.answers, body.questions);
-    if (Object.keys(answers).length === 0) {
-      throw new Error("openai-chat(" + provider.id + ") produced no recognizable answers: " + content.slice(0, 300));
-    }
-    const usage = parsed?.usage ?? {};
+    const rawUsage = parsed?.usage ?? {};
+    const usage = { input_tokens: rawUsage.prompt_tokens ?? 0, output_tokens: rawUsage.completion_tokens ?? 0 };
+    complete(answers, failed, body.questions, settle, latencyMs, usage, secrets);
     return {
-      body: {
-        model: parsed?.model ?? payload.model,
-        answers,
-        usage: {
-          input_tokens: usage.prompt_tokens ?? 0,
-          output_tokens: usage.completion_tokens ?? 0,
-        },
-        ...failed.length > 0 ? { unparsed: failed } : {},
-      },
-      latencyMs,
-      endpoint: url,
-      confidenceKind: "self-reported",
+      body: { model: parsed?.model ?? payload.model, answers, usage, ...(failed.length > 0 ? { unparsed: failed } : {}) },
+      latencyMs, endpoint: url, confidenceKind: "self-reported", requests: 1,
     };
   }
 
@@ -402,7 +479,7 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
    * request shape is configurable and the response parser is tolerant. When
    * nothing parses we fail with the raw body instead of guessing.
    */
-  async function openaiDecisions({ provider, options, body, signal }) {
+  async function openaiDecisions({ provider, body, signal, onAttempt }) {
     const base = baseOf(provider.baseURL, "https://api.openai.com/v1");
     const path = provider.path ?? "/decisions";
     const url = base + path;
@@ -413,68 +490,58 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
     const questions = Object.fromEntries(
       Object.entries(body.questions ?? {}).map(([name, q]) => [
         name,
-        {
-          type: typeNames[q.type] ?? q.type,
-          instructions: q.instructions,
-          ...q.criteria === void 0 ? {} : { criteria: q.criteria },
-        },
+        { type: typeNames[q.type] ?? q.type, instructions: q.instructions, ...q.criteria === void 0 ? {} : { criteria: q.criteria } },
       ]),
     );
     const payload = { model: provider.model ?? body.model, [stateField]: body.state, questions };
-    const { body: parsed, latencyMs } = await postJson({
-      url,
-      headers,
-      payload,
-      signal,
+    const secrets = provider.apiKey ? [provider.apiKey] : [];
+    const { body: parsed, latencyMs, settle } = await postJson({
+      url, headers, payload, signal,
       timeoutMs: provider.timeoutMs ?? defaultTimeoutMs,
-      label: provider.id,
+      label: provider.id, onAttempt, secrets,
     });
     // Tolerant decode: answers may sit at the root or under "output"/"result".
     const node = parsed?.answers ?? parsed?.output?.answers ?? parsed?.result?.answers ?? parsed?.output ?? parsed;
     const { answers, failed } = normalizeAnswers(node, body.questions);
-    if (Object.keys(answers).length === 0) {
-      throw new Error(
-        "openai-decisions(" + provider.id + ") returned a body this build cannot decode (experimental adapter). " +
-        "Set providers.decisions.stateField / typeNames to match your server, or report the shape. Raw: " +
-        JSON.stringify(parsed).slice(0, 500),
-      );
-    }
-    const usage = parsed?.usage ?? {};
+    const rawUsage = parsed?.usage ?? {};
+    const usage = {
+      input_tokens: rawUsage.input_tokens ?? rawUsage.prompt_tokens ?? 0,
+      output_tokens: rawUsage.output_tokens ?? rawUsage.completion_tokens ?? 0,
+    };
+    complete(answers, failed, body.questions, settle, latencyMs, usage, secrets);
     return {
-      body: {
-        model: parsed?.model ?? payload.model,
-        answers,
-        usage: {
-          input_tokens: usage.input_tokens ?? usage.prompt_tokens ?? 0,
-          output_tokens: usage.output_tokens ?? usage.completion_tokens ?? 0,
-        },
-        ...failed.length > 0 ? { unparsed: failed } : {},
-      },
-      latencyMs,
-      endpoint: url,
-      confidenceKind: "self-reported",
+      body: { model: parsed?.model ?? payload.model, answers, usage, ...(failed.length > 0 ? { unparsed: failed } : {}) },
+      latencyMs, endpoint: url, confidenceKind: "self-reported", requests: 1,
     };
   }
 
   /**
-   * Hugging Face zero-shot classification. One call per question because the
-   * candidate labels differ; the fan-out is bounded. Scores are the classifier's
-   * softmax over labels, hence `nli-score`.
+   * Hugging Face zero-shot classification. One real request and one lease per
+   * question; any failed question fails the whole call. Concurrency observes the
+   * same caller signal. Scores are softmax distributions, hence `nli-score`.
    */
-  async function huggingface({ provider, options, body, signal }) {
+  async function huggingface({ provider, body, signal, onAttempt }) {
+    const names = Object.keys(body.questions ?? {});
+    if (signal?.aborted) throw safeError(provider.id, "aborted by caller", null, false, provider.apiKey ? [provider.apiKey] : []);
     const base = baseOf(provider.baseURL, "https://api-inference.huggingface.co");
     const model = provider.model || "facebook/bart-large-mnli";
     const url = base + "/models/" + encodeURIComponent(model);
     const headers = { "user-agent": userAgent };
     if (provider.apiKey) headers.authorization = "Bearer " + provider.apiKey;
     const concurrency = Math.max(1, Math.min(6, provider.concurrency ?? 4));
-    const names = Object.keys(body.questions ?? {});
     const results = {};
     const failures = {};
+    const secrets = provider.apiKey ? [provider.apiKey] : [];
     let cursor = 0;
+    let requests = 0;
     let latencyMs = 0;
+    let fatal = null;
     const worker = async () => {
-      while (cursor < names.length) {
+      while (cursor < names.length && !fatal) {
+        if (signal?.aborted) {
+          if (!fatal) fatal = safeError(provider.id, "aborted by caller", null, false, secrets);
+          return;
+        }
         const name = names[cursor++];
         const q = body.questions[name];
         const labels = q.type === "noul" ? (provider.noulLabels ?? ["yes", "no"]) : q.type === "choice" ? Object.keys(q.criteria ?? {}) : (q.criteria ?? []);
@@ -482,20 +549,28 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
           failures[name] = "needs at least two criteria to classify";
           continue;
         }
-        const { body: parsed, latencyMs: ms } = await postJson({
-          url,
-          headers,
-          payload: { inputs: body.state, parameters: { candidate_labels: labels, multi_label: false } },
-          signal,
-          timeoutMs: provider.timeoutMs ?? defaultTimeoutMs,
-          label: provider.id,
-        });
+        requests += 1;
+        let posted;
+        try {
+          posted = await postJson({
+            url, headers,
+            payload: { inputs: body.state, parameters: { candidate_labels: labels, multi_label: false } },
+            signal, timeoutMs: provider.timeoutMs ?? defaultTimeoutMs,
+            label: provider.id, onAttempt, secrets,
+          });
+        } catch (error) {
+          if (!fatal) fatal = error;
+          return;
+        }
+        const { body: parsed, latencyMs: ms, settle } = posted;
         latencyMs = Math.max(latencyMs, ms);
         const list = Array.isArray(parsed) ? parsed[0] : parsed;
         const labelList = Array.isArray(list?.labels) ? list.labels : [];
         const scoreList = Array.isArray(list?.scores) ? list.scores : [];
-        if (labelList.length === 0 || labelList.length !== scoreList.length) {
-          failures[name] = "unexpected response: " + JSON.stringify(parsed).slice(0, 200);
+        if (labelList.length === 0 || labelList.length !== scoreList.length
+          || labelList.some((label, i) => typeof label !== "string" || !Number.isFinite(Number(scoreList[i])))) {
+          failures[name] = "unexpected response: " + safeExcerpt(parsed, 200, secrets);
+          try { settle?.({ latencyMs: ms, error: "huggingface returned an invalid classification response", status: "failed" }); } catch { /* preserve validation error */ }
           continue;
         }
         const probabilities = Object.fromEntries(labelList.map((label, i) => [label, Number(scoreList[i])]));
@@ -520,25 +595,28 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
             probabilities: Object.fromEntries(levels.map((label, i) => [String(i), probabilities[label] ?? 0])),
           };
         }
+        try { assertCompleteAnswers({ [name]: results[name] }, { [name]: q }); } catch (error) {
+          delete results[name];
+          const safe = safeError(provider.id, errorMessage(error), null, false, secrets);
+          failures[name] = safe.message;
+          try { settle?.({ latencyMs: ms, error: safe.message, status: "failed" }); } catch { /* preserve validation error */ }
+          continue;
+        }
+        // HF publishes no token counts or prices: never fabricate them.
+        settle?.({ latencyMs: ms, status: "ok" });
       }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, names.length) }, worker));
-    if (Object.keys(results).length === 0) {
-      throw new Error("huggingface(" + provider.id + ") decoded no answers: " + JSON.stringify(failures).slice(0, 400));
+    if (fatal) throw fatal;
+    if (signal?.aborted) throw safeError(provider.id, "aborted by caller", null, false, secrets);
+    if (Object.keys(failures).length > 0 || Object.keys(results).length !== names.length) {
+      throw safeError("huggingface(" + provider.id + ")", "one or more questions failed: " + safeExcerpt(failures, 400, secrets), null, false, secrets);
     }
     return {
-      body: {
-        model,
-        answers: results,
-        usage: { input_tokens: 0, output_tokens: 0 },
-        ...Object.keys(failures).length > 0 ? { unparsed: Object.keys(failures) } : {},
-      },
-      latencyMs,
-      endpoint: url,
-      confidenceKind: "nli-score",
+      body: { model, answers: results, usage: { input_tokens: 0, output_tokens: 0 } },
+      latencyMs, endpoint: url, confidenceKind: "nli-score", requests,
     };
   }
-
   const HANDLERS = {
     systemone,
     "openai-chat": openaiChat,
@@ -556,61 +634,85 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
   }
 
   /**
-   * Dispatch one decision request.
-   *
-   * The provider is chosen by (1) the explicit `provider` argument, (2) the
-   * configured default, (3) `systemone`. `options.cascade` is tried in order
-   * after the primary fails, and the winner reports `fallbackFrom`.
+   * Dispatch one decision request. Cancellation and non-retryable failures stop
+   * immediately; only retryable failures proceed through the fallback chain.
    */
-  async function decide({ provider, options, body, signal }) {
+  async function decide({ provider, options = {}, body, signal, onAttempt }) {
     const primary = provider ?? options.provider ?? "systemone";
     const cascade = Array.isArray(options.cascade) ? options.cascade.filter((id) => typeof id === "string" && id.length > 0) : [];
     const order = [primary, ...cascade.filter((id) => id !== primary)];
+    const nonEmpty = (v) => (typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined);
     const failures = [];
     for (const id of order) {
+      if (signal?.aborted) {
+        throw safeError(id, "aborted by caller", null, false);
+      }
       const settings = options.providerSettings?.[id] ?? {};
+      // Top-level baseURL/model/apiKey/apiKeyEnv belong only to System One.
+      const baseURL = id === "systemone"
+        ? (nonEmpty(settings.baseURL) ?? nonEmpty(options.baseURL))
+        : nonEmpty(settings.baseURL);
+      const model = id === "systemone"
+        ? (nonEmpty(settings.model) ?? nonEmpty(options.model))
+        : nonEmpty(settings.model);
+      const apiKeyEnv = id === "systemone"
+        ? (nonEmpty(settings.apiKeyEnv) ?? nonEmpty(options.apiKeyEnv))
+        : nonEmpty(settings.apiKeyEnv);
+      let apiKey = id === "systemone"
+        ? (nonEmpty(settings.apiKey) ?? nonEmpty(options.apiKey))
+        : nonEmpty(settings.apiKey);
+      if (!apiKey && apiKeyEnv) {
+        apiKey = nonEmpty(globalThis.process?.env?.[apiKeyEnv]);
+      }
       const resolved = {
-        id,
-        baseURL: settings.baseURL ?? options.baseURL,
-        model: settings.model ?? options.model,
-        apiKey: settings.apiKey ?? options.apiKey,
-        apiKeyEnv: settings.apiKeyEnv ?? options.apiKeyEnv,
-        timeoutMs: settings.timeoutMs ?? options.timeoutMs,
         ...settings,
+        id,
+        baseURL,
+        model,
+        apiKey,
+        apiKeyEnv,
+        timeoutMs: settings.timeoutMs ?? options.timeoutMs,
       };
       try {
-        const outcome = await handlerFor(id)({ provider: resolved, options, body, signal });
+        const outcome = await handlerFor(id)({ provider: resolved, options, body, signal, onAttempt });
         return {
           ...outcome,
           provider: id,
           ...failures.length > 0 ? { fallbackFrom: failures.map((f) => f.provider) } : {},
         };
       } catch (error) {
-        failures.push({ provider: id, message: error instanceof Error ? error.message : String(error) });
-        if (signal?.aborted) throw error;
+        const safe = error instanceof Error ? error : safeError(id, String(error));
+        failures.push({ provider: id, message: errorMessage(safe), providerStatus: safe.providerStatus ?? null, retryable: safe.retryable === true,
+          secrets: [resolved.apiKey, ...(Array.isArray(resolved.secrets) ? resolved.secrets : [])].filter((s) => typeof s === "string" && s.length > 0) });
+        if (signal?.aborted || safe.retryable !== true || order.length === 1) throw safe;
       }
     }
     const detail = failures.map((f) => "- " + f.provider + ": " + f.message).join("\n");
-    throw new Error("every decision provider in the chain failed:\n" + detail);
+    throw safeError("every decision provider in the chain failed", detail, null, failures.length > 0 && failures.every((f) => f.retryable),
+      failures.flatMap((f) => f.secrets));
   }
 
   /** Report which providers could run right now (no network calls). */
-  function describe(options) {
+  function describe(options = {}) {
+    const nonEmpty = (v) => (typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined);
     return PROVIDER_IDS.map((id) => {
       const settings = options.providerSettings?.[id] ?? {};
       const handler = HANDLERS[id];
-      const needsKey = id !== "systemone" ? true : (settings.apiKey ?? options.apiKey ?? "").length > 0;
+      const baseURL = nonEmpty(settings.baseURL) ?? (id === "systemone" ? nonEmpty(options.baseURL) : undefined);
+      const model = nonEmpty(settings.model) ?? (id === "systemone" ? nonEmpty(options.model) : undefined);
+      const apiKey = nonEmpty(settings.apiKey) ?? (id === "systemone" ? nonEmpty(options.apiKey) : undefined);
+      const apiKeyEnv = nonEmpty(settings.apiKeyEnv);
+      const needsKey = id === "huggingface" ? true : (apiKey ?? "").length > 0;
       return {
         id,
         available: handler !== void 0,
-        configured: Boolean(settings.baseURL ?? settings.model ?? settings.apiKey ?? settings.apiKeyEnv),
-        baseURL: settings.baseURL ?? (id === "systemone" ? (options.baseURL ?? null) : null),
-        model: settings.model ?? (id === "systemone" ? (options.model ?? null) : null),
+        configured: Boolean(nonEmpty(settings.baseURL) ?? nonEmpty(settings.model) ?? nonEmpty(settings.apiKey) ?? apiKeyEnv),
+        baseURL: baseURL ?? null,
+        model: model ?? null,
         needsKey,
         confidenceKind: id === "systemone" ? "calibrated" : id === "huggingface" ? "nli-score" : "self-reported",
       };
     });
   }
-
-  return { ids: PROVIDER_IDS, presets: PROVIDER_PRESETS, decide, describe, handlers: HANDLERS };
+  return { ids: PROVIDER_IDS, presets: PROVIDER_PRESETS, decide, describe, assertCompleteAnswers, handlers: HANDLERS };
 }

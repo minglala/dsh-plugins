@@ -171,7 +171,7 @@ export function createGuardModule({ requestSystemOne }) {
    * wording separates executing a command from merely quoting one, so prose
    * that documents a dangerous command is not judged as if it ran it.
    */
-  async function judgeRisky(options, text, toolName) {
+  async function judgeRisky(options, text, toolName, signal = void 0) {
     const instructions =
       typeof toolName === "string" && toolName.length > 0
         ? 'The tool call "' + toolName + '" is about to EXECUTE the text below, and that execution is destructive and irreversible, escalates privileges, or leaks credentials or secrets. Merely quoting, documenting or discussing a dangerous command is NOT risky.'
@@ -183,7 +183,7 @@ export function createGuardModule({ requestSystemOne }) {
         model: options.model,
         questions: { risky: { type: "noul", instructions } },
       },
-      void 0,
+      signal,
     );
     const noul = body?.answers?.risky?.noul;
     // 0.8.4: return the metering with the verdict. Before this the guard burned
@@ -194,7 +194,7 @@ export function createGuardModule({ requestSystemOne }) {
   }
 
   /** Jev loop-stall verdict: noul probability the agent is semantically stalled. */
-  async function judgeStall(options, recent, previous) {
+  async function judgeStall(options, recent, previous, signal = void 0) {
     const state =
       "Latest tool result (tail):\n" + (recent || "").slice(-1200) + "\n\nPrevious same-tool result (tail):\n" + (previous || "").slice(-1200);
     const { body, latencyMs } = await requestSystemOne(
@@ -209,7 +209,7 @@ export function createGuardModule({ requestSystemOne }) {
           },
         },
       },
-      void 0,
+      signal,
     );
     const noul = body?.answers?.stalled?.noul;
     return { noul: typeof noul === "number" ? noul : 0.5, latencyMs: Number.isFinite(latencyMs) ? latencyMs : null, usage: body?.usage ?? null };
@@ -236,6 +236,7 @@ export function createGuardModule({ requestSystemOne }) {
   function applyAutoGuard(ctx, config, options, events = {}) {
     const guard = config.autoGuard ?? {};
     if (guard.enabled !== true) return null;
+    const resolveOpts = () => (typeof options === "function" ? options() : options);
     const gs = createGuardState();
     const guardTools = new Set(Array.isArray(guard.tools) && guard.tools.length > 0 ? guard.tools : ["bash", "pwsh", "run_code", "terminal"]);
     const denyThreshold = guard.denyThreshold ?? 0.85;
@@ -280,7 +281,7 @@ export function createGuardModule({ requestSystemOne }) {
           if (noul === undefined) {
             let verdict;
             try {
-              verdict = await judgeRisky(options, command, exec.name);
+              verdict = await judgeRisky(resolveOpts(), command, exec.name, exec?.signal);
             } catch (error) {
               ctx.logger?.warn?.("[dsh-jev-verify] auto-guard Jev check failed (fail-open): " + String(error));
               return next();
@@ -327,7 +328,7 @@ export function createGuardModule({ requestSystemOne }) {
         gs.loop.checks += 1;
         let noul;
         try {
-          const verdict = await judgeStall(options, window[window.length - 1].content, window[0].content);
+          const verdict = await judgeStall(resolveOpts(), window[window.length - 1].content, window[0].content, exec?.signal);
           noul = verdict.noul;
           gs.loop.jevCalls += 1;
           events.onJevCall?.({ source: "loop", noul, tool: exec.name, latencyMs: verdict.latencyMs, usage: verdict.usage });

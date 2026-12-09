@@ -1,6 +1,6 @@
 > **维护分支说明**：本仓库是 [xienda/dsh-jev-verify](https://github.com/xienda/dsh-jev-verify)（MIT）的个人维护分支，
 > 由 [minglala](https://github.com/minglala) 维护，与上游**已分叉**，不再跟随上游发布。
-> 版本基线 `0.9.0`，当前 `0.9.1` 修复了用量面板跨进程不刷新的问题。改动见 [CHANGELOG.md](CHANGELOG.md)。
+> 版本基线 `0.9.0`，当前 `0.9.3` 强化了完整答案校验、错误分类、Provider 配置隔离、全链路取消传播、统一逐次尝试硬预算、跨进程原子持久化与统一脱敏。改动见 [CHANGELOG.md](CHANGELOG.md)。
 > 上游未改动部分保持原样。
 
 # dsh-jev-verify

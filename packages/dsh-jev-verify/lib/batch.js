@@ -200,6 +200,7 @@ export function createBatchModule({ requestSystemOne, inputPriceUsdPerMTok = 0.0
   async function runBatch(args, callOptions) {
     const signal = callOptions?.signal;
     const { items, context, concurrency, sort, sortBy, meta, wire, preset } = validate(args, MAX_ITEMS);
+    if (signal?.aborted) throw new Error("jev_batch aborted by caller");
     const model = typeof args.model === "string" && args.model.trim().length > 0 ? args.model : callOptions.model;
     const stateFor = (item) => (context.length > 0 ? context + "\n\nItem:\n" + item : item);
     const rows = new Array(items.length);
@@ -210,17 +211,21 @@ export function createBatchModule({ requestSystemOne, inputPriceUsdPerMTok = 0.0
     for (let w = 0; w < workerCount; w += 1) {
       workers.push((async () => {
         for (;;) {
+          if (signal?.aborted) return;
           const i = cursor;
           cursor += 1;
           if (i >= items.length) return;
           try {
-            const { body, latencyMs } = await requestSystemOne(callOptions, { state: stateFor(items[i]), model, questions: wire }, signal);
+            const outcome = await requestSystemOne(callOptions, { state: stateFor(items[i]), model, questions: wire }, signal);
+            const { body, latencyMs } = outcome;
             rows[i] = {
               index: i,
               label: labelOf(items[i]),
               latencyMs,
               inputTokens: body?.usage?.input_tokens ?? 0,
               outputTokens: body?.usage?.output_tokens ?? 0,
+              provider: outcome.provider ?? callOptions.provider ?? "systemone",
+              requests: outcome.requests ?? 1,
               answers: answersOf(body, meta),
               error: null,
             };
@@ -231,6 +236,8 @@ export function createBatchModule({ requestSystemOne, inputPriceUsdPerMTok = 0.0
               latencyMs: null,
               inputTokens: 0,
               outputTokens: 0,
+              provider: null,
+              requests: 0,
               answers: null,
               error: String(error?.message ?? error),
             };
@@ -239,15 +246,19 @@ export function createBatchModule({ requestSystemOne, inputPriceUsdPerMTok = 0.0
       })());
     }
     await Promise.all(workers);
+    if (signal?.aborted) throw new Error("jev_batch aborted by caller");
     const wallMs = Math.round(performance.now() - started);
     const failed = rows.filter((r) => r.error !== null).length;
     if (failed === rows.length && rows.length > 0) throw new Error(rows[0].error);
     let inputTokens = 0;
     let outputTokens = 0;
+    let systemOneInputTokens = 0;
     for (const row of rows) {
       inputTokens += row.inputTokens;
       outputTokens += row.outputTokens;
+      if (row.provider === "systemone") systemOneInputTokens += row.inputTokens;
     }
+    const pricePerMTok = typeof callOptions.inputPriceUsdPerMTok === "number" ? callOptions.inputPriceUsdPerMTok : inputPriceUsdPerMTok;
     // Sorting is OPTIONAL and only ever applies to a numeric answer (score or
     // noul). A failed row has no score and is always pushed to the end.
     let activeSort = "none";
@@ -284,7 +295,7 @@ export function createBatchModule({ requestSystemOne, inputPriceUsdPerMTok = 0.0
       latencyMs: wallMs,
       inputTokens,
       outputTokens,
-      estimatedCostUs: (inputTokens * inputPriceUsdPerMTok) / 1e6,
+      estimatedCostUs: (systemOneInputTokens * pricePerMTok) / 1e6,
       endpoint: String(callOptions.baseURL ?? "https://api.typesafe.ai/v1").replace(/\/+$/, "") + "/systemone",
     };
   }
