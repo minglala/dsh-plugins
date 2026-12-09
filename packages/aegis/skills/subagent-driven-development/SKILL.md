@@ -3,6 +3,8 @@ name: subagent-driven-development
 description: "Use when executing a written implementation plan with independent tasks in the current session where delegation beats inline coordination cost; otherwise inline. Ad-hoc 2+ tasks without a plan use dispatching-parallel-agents."
 ---
 
+> **DSH 工具名映射：** 本技能中的 `TodoWrite` → `todo_write`；`Task tool` 实现者/审查者 → `subagent`（每个任务独立干净上下文）；脚本化多任务扇出 → `workflow`；仅显式延续当前推理时才用 `subagent_fork`。完整上下文隔离契约见 `using-aegis/references/dsh-tools.md`。
+
 # Execute
 
 → Have an implementation plan with independent tasks? → **Fresh subagent per task + two-stage review.**
