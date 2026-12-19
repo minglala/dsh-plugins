@@ -72,7 +72,7 @@ export const CONFIDENCE_KIND = {
 };
 
 /** Provider ids this build can dispatch. */
-export const PROVIDER_IDS = ["systemone", "openai-chat", "openai-decisions", "huggingface"];
+export const PROVIDER_IDS = ["systemone", "google-decisions", "openai-chat", "openai-decisions", "huggingface"];
 
 /**
  * Known-good endpoints. Only values verifiable from published documentation are
@@ -92,6 +92,13 @@ export const PROVIDER_PRESETS = {
     model: "",
     apiKeyEnv: "",
     note: "Ollama v0.35+ serves System One-shaped decisions on /v1/systemone; no API key needed.",
+  },
+  "google-decisions": {
+    provider: "google-decisions",
+    baseURL: "https://generativelanguage.googleapis.com/v1beta",
+    model: "gemini-decision-2",
+    apiKeyEnv: "GEMINI_API_KEY",
+    note: "Google Gemini Decisions API (v1beta): native calibrated noul/choice/score via x-goog-api-key; free tier $0, paid tier $0.10/MTok input, 0 output tokens.",
   },
   "openai-compatible": {
     provider: "openai-chat",
@@ -617,8 +624,54 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
       latencyMs, endpoint: url, confidenceKind: "nli-score", requests,
     };
   }
+  /**
+   * Google Gemini Decisions API (v1beta): POST {base}/decisions with
+   * `x-goog-api-key`, `input`, and native `noul` / `choice` / `score`.
+   * Returns calibrated probabilities and reports `total_input_tokens` /
+   * `total_output_tokens` (0 output tokens).
+   */
+  async function googleDecisions({ provider, options, body, signal, onAttempt }) {
+    const nonEmpty = (v) => (typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined);
+    const base = baseOf(provider.baseURL, "https://generativelanguage.googleapis.com/v1beta");
+    const rawPath = nonEmpty(provider.path) ?? "/decisions";
+    const path = rawPath.startsWith("/") ? rawPath : "/" + rawPath;
+    const url = base + path;
+    const headers = { "user-agent": userAgent };
+    if (provider.apiKey) headers["x-goog-api-key"] = provider.apiKey;
+    const bodyModel = nonEmpty(body.model);
+    const model = (body.explicitModel ? bodyModel : undefined)
+      ?? nonEmpty(provider.model)
+      ?? (bodyModel && bodyModel !== nonEmpty(options?.model) ? bodyModel : undefined)
+      ?? "gemini-decision-2";
+    const questions = Object.fromEntries(
+      Object.entries(body.questions ?? {}).map(([name, q]) => [
+        name,
+        { type: q.type, instructions: q.instructions, ...q.criteria === void 0 ? {} : { criteria: q.criteria } },
+      ]),
+    );
+    const payload = { model, input: body.state, questions };
+    const secrets = provider.apiKey ? [provider.apiKey] : [];
+    const { body: parsed, latencyMs, settle } = await postJson({
+      url, headers, payload, signal,
+      timeoutMs: provider.timeoutMs ?? defaultTimeoutMs,
+      label: provider.id, onAttempt, secrets,
+    });
+    const { answers, failed } = normalizeAnswers(parsed?.answers, body.questions);
+    const rawUsage = parsed?.usage ?? {};
+    const usage = {
+      input_tokens: rawUsage.total_input_tokens ?? rawUsage.input_tokens ?? 0,
+      output_tokens: rawUsage.total_output_tokens ?? rawUsage.output_tokens ?? 0,
+    };
+    complete(answers, failed, body.questions, settle, latencyMs, usage, secrets);
+    return {
+      body: { model: parsed?.model ?? model, answers, usage, ...(failed.length > 0 ? { unparsed: failed } : {}) },
+      latencyMs, endpoint: url, confidenceKind: "calibrated", requests: 1,
+    };
+  }
+
   const HANDLERS = {
     systemone,
+    "google-decisions": googleDecisions,
     "openai-chat": openaiChat,
     "openai-decisions": openaiDecisions,
     huggingface,
@@ -702,7 +755,7 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
       const model = nonEmpty(settings.model) ?? (id === "systemone" ? nonEmpty(options.model) : undefined);
       const apiKey = nonEmpty(settings.apiKey) ?? (id === "systemone" ? nonEmpty(options.apiKey) : undefined);
       const apiKeyEnv = nonEmpty(settings.apiKeyEnv);
-      const needsKey = id === "huggingface" ? true : (apiKey ?? "").length > 0;
+      const needsKey = id === "huggingface" || id === "google-decisions" ? true : (apiKey ?? "").length > 0;
       return {
         id,
         available: handler !== void 0,
@@ -710,9 +763,78 @@ export function createProviderModule({ defaultTimeoutMs, userAgent }) {
         baseURL: baseURL ?? null,
         model: model ?? null,
         needsKey,
-        confidenceKind: id === "systemone" ? "calibrated" : id === "huggingface" ? "nli-score" : "self-reported",
+        confidenceKind: id === "systemone" || id === "google-decisions" ? "calibrated" : id === "huggingface" ? "nli-score" : "self-reported",
       };
     });
   }
-  return { ids: PROVIDER_IDS, presets: PROVIDER_PRESETS, decide, describe, assertCompleteAnswers, handlers: HANDLERS };
+
+  /** Describe the currently active provider's effective model, endpoint, and inline key state. */
+  function describeActive(options = {}) {
+    const nonEmpty = (v) => (typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined);
+    const normalizedPath = (raw, fallback) => {
+      const p = nonEmpty(raw) ?? fallback;
+      return p.startsWith("/") ? p : "/" + p;
+    };
+    const active = nonEmpty(options.provider) ?? "systemone";
+    const settings = options.providerSettings?.[active] ?? {};
+    switch (active) {
+      case "systemone": {
+        const base = baseOf(nonEmpty(settings.baseURL) ?? nonEmpty(options.baseURL), "https://api.typesafe.ai/v1");
+        return {
+          provider: active,
+          model: nonEmpty(settings.model) ?? nonEmpty(options.model) ?? null,
+          endpoint: base + "/systemone",
+          hasInlineKey: Boolean(nonEmpty(settings.apiKey) ?? nonEmpty(options.apiKey)),
+        };
+      }
+      case "google-decisions": {
+        const base = baseOf(nonEmpty(settings.baseURL), "https://generativelanguage.googleapis.com/v1beta");
+        const path = normalizedPath(settings.path, "/decisions");
+        return {
+          provider: active,
+          model: nonEmpty(settings.model) ?? "gemini-decision-2",
+          endpoint: base + path,
+          hasInlineKey: Boolean(nonEmpty(settings.apiKey)),
+        };
+      }
+      case "openai-chat": {
+        const base = baseOf(nonEmpty(settings.baseURL), "https://api.openai.com/v1");
+        return {
+          provider: active,
+          model: nonEmpty(settings.model) ?? null,
+          endpoint: base + "/chat/completions",
+          hasInlineKey: Boolean(nonEmpty(settings.apiKey)),
+        };
+      }
+      case "openai-decisions": {
+        const base = baseOf(nonEmpty(settings.baseURL), "https://api.openai.com/v1");
+        const path = normalizedPath(settings.path, "/decisions");
+        return {
+          provider: active,
+          model: nonEmpty(settings.model) ?? null,
+          endpoint: base + path,
+          hasInlineKey: Boolean(nonEmpty(settings.apiKey)),
+        };
+      }
+      case "huggingface": {
+        const base = baseOf(nonEmpty(settings.baseURL), "https://api-inference.huggingface.co");
+        const model = nonEmpty(settings.model) ?? "facebook/bart-large-mnli";
+        return {
+          provider: active,
+          model,
+          endpoint: base + "/models/" + encodeURIComponent(model),
+          hasInlineKey: Boolean(nonEmpty(settings.apiKey)),
+        };
+      }
+      default:
+        return {
+          provider: active,
+          model: nonEmpty(settings.model) ?? null,
+          endpoint: nonEmpty(settings.baseURL) ?? "",
+          hasInlineKey: Boolean(nonEmpty(settings.apiKey)),
+        };
+    }
+  }
+
+  return { ids: PROVIDER_IDS, presets: PROVIDER_PRESETS, decide, describe, describeActive, assertCompleteAnswers, handlers: HANDLERS };
 }

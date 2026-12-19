@@ -105,7 +105,7 @@ function statusPage(snap) {
   ].join("");
 }
 
-export function createDashboardModule({ requestSystemOne, inputPriceUsdPerMTok = 0.042 }) {
+export function createDashboardModule({ requestSystemOne, inputPriceUsdPerMTok = 0.042, describeActive }) {
   const roll = [];
   /** HTTP routes are mounted (dashboard.enabled). */
   let active = false;
@@ -343,18 +343,29 @@ export function createDashboardModule({ requestSystemOne, inputPriceUsdPerMTok =
       path: base + "/api",
       handler: async (_request, response) => {
         const optsNow = typeof options === "function" ? options() : options;
-        let keyConfigured = false;
-        try {
-          const key = optsNow.apiKey ?? (optsNow.resolveApiKey ? await optsNow.resolveApiKey() : void 0);
-          keyConfigured = typeof key === "string" && key.length > 0;
-        } catch {
-          keyConfigured = false;
+        const active = typeof describeActive === "function"
+          ? describeActive(optsNow)
+          : {
+              provider: optsNow.provider ?? "systemone",
+              model: optsNow.model ?? null,
+              endpoint: String(optsNow.baseURL ?? "").replace(/\/+$/, "") + "/systemone",
+              hasInlineKey: typeof optsNow.apiKey === "string" && optsNow.apiKey.length > 0,
+            };
+        let keyConfigured = active.hasInlineKey === true;
+        if (!keyConfigured && active.provider === "systemone" && optsNow.resolveApiKey) {
+          try {
+            const key = await optsNow.resolveApiKey();
+            keyConfigured = typeof key === "string" && key.length > 0;
+          } catch {
+            keyConfigured = false;
+          }
         }
         const extra = typeof extraStatus === "function" ? extraStatus() : {};
         sendJson(response, 200, {
           status: {
-            model: optsNow.model,
-            endpoint: String(optsNow.baseURL).replace(/\/+$/, "") + "/systemone",
+            provider: active.provider,
+            model: active.model,
+            endpoint: active.endpoint,
             keyConfigured,
             guardActive: extra.guardActive === true || false,
             guardThreshold: extra.denyThreshold ?? null,

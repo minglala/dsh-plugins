@@ -12,12 +12,26 @@ export interface JevVerifyAutoGuardConfig {
   loopMinChars?: number;
   statusTool?: boolean;
 }
+export interface JevVerifyProviderConfig {
+  baseURL?: string;
+  apiKey?: string;
+  apiKeyEnv?: string;
+  model?: string;
+  path?: string;
+  stateField?: string;
+  jsonMode?: string;
+  concurrency?: number;
+  timeoutMs?: number;
+}
 export interface JevVerifyConfig {
   enabled?: boolean;
   apiKey?: string;
   apiKeyEnv?: string;
   baseURL?: string;
   model?: string;
+  provider?: string;
+  cascade?: string[];
+  providers?: Record<string, JevVerifyProviderConfig>;
   timeoutMs?: number;
   maxQuestionsPerCall?: number;
   verifyEnabled?: boolean;

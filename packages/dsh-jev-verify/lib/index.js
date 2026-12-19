@@ -51,7 +51,7 @@ const DEFAULT_MODEL = "jev-latest";
 const DEFAULT_API_KEY_ENV = "TYPESAFE_API_KEY";
 const DEFAULT_TIMEOUT_MS = 15000;
 const DEFAULT_MAX_QUESTIONS = 25;
-const USER_AGENT = "dsh-jev-verify/0.9.3 (deepseek-harness plugin)";
+const USER_AGENT = "dsh-jev-verify/0.9.4 (deepseek-harness plugin)";
 
 /** Model input price in USD per million tokens (published: $42 per billion = $0.042/MTok; output free). */
 const INPUT_PRICE_USD_PER_MTok = 0.042;
@@ -131,13 +131,14 @@ function buildConfig(vol) {
       /**
        * Which decision backend answers by default. See lib/providers.js:
        *   systemone        System One camp (Jev + every /v1/systemone implementation)
+       *   google-decisions Google Gemini Decisions API (v1beta, calibrated)
        *   openai-chat      any OpenAI-compatible chat model, asked for canonical JSON
        *   openai-decisions the /decisions camp (OpenAI beta, Perplexity) — experimental
        *   huggingface      zero-shot NLI classification (HF Inference API)
        */
-      provider: vol(z.string().default("systemone").description("默认决策后端：systemone（Jev 及兼容实现）| openai-chat（任意 OpenAI 兼容模型）| openai-decisions（/decisions 阵营，实验）| huggingface（零样本分类）")),
+      provider: vol(z.string().default("systemone").description("默认决策后端：systemone（Jev 及兼容实现）| google-decisions（Google Gemini Decisions API）| openai-chat（任意 OpenAI 兼容模型）| openai-decisions（/decisions 阵营，实验）| huggingface（零样本分类）")),
       /** Fallback chain, tried in order after the default provider fails. */
-      cascade: z.array(z.string()).default([]).description("级联后端：默认后端失败时按顺序尝试（例如 [\"openai-chat\"] 作为兜底）"),
+      cascade: vol(z.array(z.string()).default([]).description("级联后端：默认后端失败时按顺序尝试（例如 [\"openai-chat\"] 作为兜底）")),
       /** Per-provider overrides; each block inherits the top-level baseURL/model/apiKey when unset. */
       providers: z
         .object({
@@ -146,7 +147,15 @@ function buildConfig(vol) {
             apiKey: vol(z.string().role("secret")),
             apiKeyEnv: vol(z.string().description("读取 Key 的环境变量名（本地端点可留空）")),
             model: vol(z.string()),
-            timeoutMs: z.number().step(1).min(1),
+            timeoutMs: vol(z.number().step(1).min(1)),
+          }).default({}),
+          "google-decisions": z.object({
+            baseURL: vol(z.string().description("Google Gemini Decisions API 根地址（默认 https://generativelanguage.googleapis.com/v1beta，可填代理/网关地址）")),
+            apiKey: vol(z.string().role("secret")),
+            apiKeyEnv: vol(z.string().default("GEMINI_API_KEY").description("读取 Key 的环境变量名（默认 GEMINI_API_KEY）")),
+            model: vol(z.string().description("模型名（默认 gemini-decision-2，可选 gemini-decision-1）")),
+            path: vol(z.string().default("/decisions").description("决策路径（默认 /decisions）")),
+            timeoutMs: vol(z.number().step(1).min(1)),
           }).default({}),
           "openai-chat": z.object({
             baseURL: vol(z.string().description("OpenAI 兼容根地址，例如 https://api.deepseek.com/v1 或 http://127.0.0.1:1234/v1")),
@@ -154,7 +163,7 @@ function buildConfig(vol) {
             apiKeyEnv: vol(z.string()),
             model: vol(z.string().description("模型名，例如 gpt-4o-mini / deepseek-chat / qwen2.5-7b-instruct")),
             jsonMode: vol(z.string().default("object").description("结构化输出方式：object=json_object（兼容性最好）| schema=json_schema（OpenAI 严格模式）| none=只靠提示词")),
-            timeoutMs: z.number().step(1).min(1),
+            timeoutMs: vol(z.number().step(1).min(1)),
           }).default({}),
           "openai-decisions": z.object({
             baseURL: vol(z.string().description("/decisions 阵营根地址，例如 https://api.openai.com/v1")),
@@ -163,15 +172,15 @@ function buildConfig(vol) {
             model: vol(z.string()),
             path: vol(z.string().default("/decisions").description("决策路径（默认 /decisions；Perplexity 等实现可能不同）")),
             stateField: vol(z.string().default("input").description("承载待判定文本的字段名（默认 input；部分实现用 state）")),
-            timeoutMs: z.number().step(1).min(1),
+            timeoutMs: vol(z.number().step(1).min(1)),
           }).default({}),
           huggingface: z.object({
             baseURL: vol(z.string().description("默认 https://api-inference.huggingface.co")),
             apiKey: vol(z.string().role("secret")),
             apiKeyEnv: vol(z.string().default("HF_TOKEN")),
             model: vol(z.string().description("零样本分类模型（默认 facebook/bart-large-mnli）")),
-            concurrency: z.number().step(1).min(1).max(6),
-            timeoutMs: z.number().step(1).min(1),
+            concurrency: vol(z.number().step(1).min(1).max(6)),
+            timeoutMs: vol(z.number().step(1).min(1)),
           }).default({}),
         })
         .default({}),
@@ -203,23 +212,23 @@ function buildConfig(vol) {
         .object({
           enabled: vol(z.boolean().default(false)),
           /** Check shell-like tool calls for destructive/privilege/credential risk. */
-          safetyCheck: z.boolean().default(true),
+          safetyCheck: vol(z.boolean().default(true)),
           /** Detect semantic stalls over repeated identical tool calls. */
-          loopCheck: z.boolean().default(true),
+          loopCheck: vol(z.boolean().default(true)),
           /** Tool names the safety check applies to. */
-          tools: z.array(z.string()).default(["bash", "pwsh", "run_code", "terminal"]),
+          tools: vol(z.array(z.string()).default(["bash", "pwsh", "run_code", "terminal"])),
           /** Run deterministic blacklist rules first (free), Jev only when needed. */
-          determinismFirst: z.boolean().default(true),
+          determinismFirst: vol(z.boolean().default(true)),
           /** Noul confidence threshold above which a risky command is denied. */
           denyThreshold: vol(z.number().step(0.05).min(0.5).max(1).default(0.85)),
           /** Max Jev guard calls per session before degrading to deterministic-only. */
-          maxJevCallsPerSession: z.number().step(1).min(1).max(1000).default(50),
+          maxJevCallsPerSession: vol(z.number().step(1).min(1).max(1000).default(50)),
           /** Repeated consecutive same-tool calls that trigger the loop check. */
-          loopConsecutive: z.number().step(1).min(2).max(10).default(3),
+          loopConsecutive: vol(z.number().step(1).min(2).max(10).default(3)),
           /** Cooldown after a loop verdict before another Jev loop check may run. */
-          loopCooldownMs: z.number().step(1000).min(0).default(60000),
+          loopCooldownMs: vol(z.number().step(1000).min(0).default(60000)),
           /** Minimum result content length for the loop check to consider. */
-          loopMinChars: z.number().step(100).min(0).default(200),
+          loopMinChars: vol(z.number().step(100).min(0).default(200)),
           /** Register the audit tool jev_guard_status. */
           statusTool: vol(z.boolean().default(true)),
         })
@@ -227,7 +236,7 @@ function buildConfig(vol) {
       dashboard: z
         .object({
           enabled: vol(z.boolean().default(false).description("启用 /jev 看板功能：侧边栏入口 + 网页路由；默认关闭时该路径仍返回一张实时的用量状态页")),
-          basePath: z.string().default("/jev").description("独立看板挂载路径"),
+          basePath: vol(z.string().default("/jev").description("独立看板挂载路径（修改后需重启生效）")),
           sidebar: vol(z.boolean().default(true).description("在 GUI 侧边栏加入 Jev 看板入口，以同源 iframe 展示 /jev/（相对路径跟随宿主端口，端口变动无需改配置）")),
           full: vol(z.boolean().default(true).description("/jev/ 是否展示完整看板；false 时降级为用量状态页（侧边栏入口保留，可在面板顶部按钮实时切换，无需重启）")),
         })
@@ -1091,7 +1100,7 @@ function guidanceText(config) {
     "- jev_overview / jev_guard_status：只读审计。前者=本会话 Jev 账本（最近判定、延迟中位与 p95、成本、护栏事件、Key 与阈值状态）；后者=自动护栏计数器、受管工具、阈值与调用预算。当用户问「Jev 刚才做了什么/拦了什么/花了多少」时调用，不要靠记忆回答。",
     "- jev_verify：对线上 API 跑内置的 27 题自检基准（每轮 27 次真实调用，有成本与耗时），只在确认端点可用性或做回归对比时使用，不要例行调用。",
     "- jev_usage：本机用量与额度面板（今日/7 天/30 天/累计的调用、tokens、估算成本、时延分位、按工具与题型分解、逐日趋势，以及本地自设预算的已用/剩余/重置倒计时/触顶预测）。当用户问「额度还剩多少 / 今天用了多少 / 花了多少 / 还能用多久」时调用它，不要凭记忆估算。如实边界：TypeSafe 无余额接口，面板只报本机实测用量与本地自设额度，不是供应商侧余额。",
-    "- 多后端：本部署可切换判定后端（systemone=Jev 及兼容实现、openai-chat=任意 OpenAI 兼容模型、openai-decisions=/decisions 阵营、huggingface=零样本分类）。用 jev_providers 查看默认后端、可用后端与预设；jev_decision 支持 provider 参数临时指定。不同后端的 confidence 语义不同（calibrated / self-reported / nli-score），jev_providers 会如实标注，不要把它们当成同一种概率来比较。",
+    "- 多后端：本部署可切换判定后端（systemone=Jev 及兼容实现、google-decisions=Google Gemini Decisions API、openai-chat=任意 OpenAI 兼容模型、openai-decisions=/decisions 阵营、huggingface=零样本分类）。用 jev_providers 查看默认后端、可用后端与预设；jev_decision 支持 provider 参数临时指定。不同后端的 confidence 语义不同（calibrated / self-reported / nli-score），jev_providers 会如实标注，不要把它们当成同一种概率来比较。",
     "- 判定类任务默认优先 Jev；答卷里的 confidence < 0.6 视为不确定，回主模型复核后再下结论。Jev 只给判定与分数，不写理由——需要理由时由你基于答案结构自行说明，不要编造 Jev 的推理过程。",
   ];
   if (config?.autoGuard?.enabled === true) {
@@ -1203,7 +1212,7 @@ function apply(ctx, config) {
   });
   if (unwrapField(config?.enabled) === false) return;
   const usageInst = createUsageModule({ inputPriceUsdPerMTok: INPUT_PRICE_USD_PER_MTok });
-  const dashboardInst = createDashboardModule({ requestSystemOne, inputPriceUsdPerMTok: INPUT_PRICE_USD_PER_MTok });
+  const dashboardInst = createDashboardModule({ requestSystemOne, inputPriceUsdPerMTok: INPUT_PRICE_USD_PER_MTok, describeActive: (o) => providers().describeActive(o) });
   const quotaConfigOf = () => {
     const q = liveConfigOf().quota ?? {};
     return {
@@ -1417,7 +1426,7 @@ function apply(ctx, config) {
     ctx.tools.register(defineTool({
       name: "jev_providers",
       description:
-        "List the decision backends this deployment can use (systemone | openai-chat | openai-decisions | huggingface), which one answers by default, the fallback chain, and the known-good presets. " +
+        "List the decision backends this deployment can use (systemone | google-decisions | openai-chat | openai-decisions | huggingface), which one answers by default, the fallback chain, and the known-good presets. " +
         "Pass probe=true to send a one-question request to each backend and report real latency/answers or the real error — use it to verify a new backend is wired correctly. " +
         "Nothing is invented: a backend that is not configured is reported as not configured, and a probe failure returns the provider's own error.",
       parameters: {
@@ -1545,7 +1554,7 @@ function apply(ctx, config) {
         },
       },
       model: { type: "string", description: "Optional model override (default from config; for Jev pin e.g. jev-1.13.0 for reproducibility)" },
-      provider: { type: "string", description: "Optional backend override for THIS call: systemone | openai-chat | openai-decisions | huggingface (default: the configured provider). Use jev_providers to see what is available." },
+      provider: { type: "string", description: "Optional backend override for THIS call: systemone | google-decisions | openai-chat | openai-decisions | huggingface (default: the configured provider). Use jev_providers to see what is available." },
     },
     output: {
       schema: {
@@ -1586,10 +1595,13 @@ function apply(ctx, config) {
       const options = typeof args.provider === "string" && args.provider.length > 0 ? { ...base, provider: args.provider } : base;
       const maxQuestions = Math.max(1, liveConfigOf().maxQuestionsPerCall ?? DEFAULT_MAX_QUESTIONS);
       const questions = validateAndBuildQuestions(args, maxQuestions);
-      const providerSettings = options.providerSettings?.[options.provider ?? "systemone"] ?? {};
+      const targetProvider = options.provider ?? "systemone";
+      const providerSettings = options.providerSettings?.[targetProvider] ?? {};
+      const explicitModel = typeof args.model === "string" && args.model.trim().length > 0 ? args.model.trim() : undefined;
       const body = {
         state: args.state,
-        model: typeof args.model === "string" && args.model.trim().length > 0 ? args.model : providerSettings.model ?? options.model,
+        model: explicitModel ?? (targetProvider === "systemone" ? (providerSettings.model ?? options.model) : providerSettings.model),
+        ...(explicitModel ? { explicitModel: true } : {}),
         questions,
       };
       const outcome = await requestSystemOne(options, body, exec.signal);
@@ -1792,20 +1804,24 @@ function apply(ctx, config) {
     async execute() {
       const options = opts("jev_overview");
       const snapshot = dashboardInst.summary(dashboardInst.roll);
-      let keyConfigured = false;
-      try {
-        const key = options.apiKey ?? (options.resolveApiKey ? await options.resolveApiKey() : void 0);
-        keyConfigured = typeof key === "string" && key.length > 0;
-      } catch {
-        keyConfigured = false;
+      const active = providers().describeActive(options);
+      let keyConfigured = active.hasInlineKey === true;
+      if (!keyConfigured && active.provider === "systemone" && options.resolveApiKey) {
+        try {
+          const key = await options.resolveApiKey();
+          keyConfigured = typeof key === "string" && key.length > 0;
+        } catch {
+          keyConfigured = false;
+        }
       }
       return {
         status: {
-          model: options.model ?? null,
+          provider: active.provider,
+          model: active.model,
           keyConfigured,
           guardActive: liveConfigOf().autoGuard?.enabled === true || false,
           denyThreshold: liveConfigOf().autoGuard?.denyThreshold ?? null,
-          endpoint: String(options.baseURL ?? "").replace(/\/+$/, "") + "/systemone",
+          endpoint: active.endpoint,
         },
         summary: snapshot,
         usage: usageSnapshot(),

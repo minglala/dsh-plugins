@@ -14,7 +14,7 @@
  * Hand-written, build-free, defensive: any failure degrades only this card.
  */
 window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
-  globalThis.__DSH_JEV_CLIENT_VERSION__ = "0.8.3";
+  globalThis.__DSH_JEV_CLIENT_VERSION__ = "0.9.4";
   "use strict";
   var module = { exports: {} };
   var react = require("react");
@@ -56,6 +56,29 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     ".djev-inputInvalid{border-color:var(--dsw-alias-label-error)}",
     ".djev-hint{color:var(--dsw-alias-label-tertiary);margin:0;font-size:12px;line-height:1.5}",
     ".djev-invalid{color:var(--dsw-alias-label-error);margin:0;font-size:12px;line-height:1.5}",
+    ".djev-cardEmbedded{border-radius:12px}",
+    ".djev-cardEmbedded>.djev-header{cursor:default}",
+    ".djev-presets{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 4px}",
+    ".djev-presetBtn{appearance:none;font:inherit;font-size:12px;line-height:1.4;padding:4px 10px;border-radius:7px;cursor:pointer;border:.5px solid var(--dsw-alias-border-l4);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);transition:border-color .14s,color .14s,background .14s}",
+    ".djev-presetBtn:hover:not(:disabled){color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2)}",
+    ".djev-presetBtn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}",
+    ".djev-presetBtn:disabled{opacity:.45;cursor:default}",
+    ".djev-endpointRow{display:flex;gap:8px;align-items:center}",
+    ".djev-endpointUrl{flex:1;min-width:0}",
+    ".djev-endpointPort{flex:none;width:112px}",
+    ".djev-preview{margin:0;padding:5px 9px;border-radius:6px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.4;word-break:break-all}",
+    ".djev-secretRow{display:flex;gap:8px;align-items:center}",
+    ".djev-secretRow>.djev-input{flex:1;min-width:0}",
+    ".djev-secretBtn{flex:none;appearance:none;font:inherit;font-size:12px;height:34px;padding:0 10px;border-radius:8px;cursor:pointer;border:.5px solid var(--dsw-alias-border-l4);background:0 0;color:var(--dsw-alias-label-secondary)}",
+    ".djev-secretBtn:hover:not(:disabled){color:var(--dsw-alias-label-error);border-color:var(--dsw-alias-label-error)}",
+    ".djev-secretBtn:disabled{opacity:.45;cursor:default}",
+    ".djev-badge{flex:none;font-size:11px;line-height:1.4;padding:1px 7px;border-radius:6px;border:.5px solid var(--dsw-alias-border-l4);color:var(--dsw-alias-label-tertiary);white-space:nowrap}",
+    ".djev-badgeOk{color:var(--dsw-alias-label-success);border-color:var(--dsw-alias-label-success)}",
+    ".djev-details{border-top:.5px solid var(--dsw-alias-border-l2);margin-top:8px}",
+    ".djev-summary{cursor:pointer;list-style:none;padding:12px 0;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary);user-select:none}",
+    ".djev-summary::-webkit-details-marker{display:none}",
+    ".djev-summary:hover{color:var(--dsw-alias-label-primary)}",
+    ".djev-detailsBody{padding-bottom:6px}",
     ".djev-toggleRow{color:var(--dsw-alias-label-primary);justify-content:space-between;align-items:flex-start;gap:16px;font-size:13px;line-height:1.5;display:flex;padding:12px 0;cursor:pointer}",
     ".djev-toggleRow+.djev-toggleRow{border-top:.5px solid var(--dsw-alias-border-l2)}",
     ".djev-toggleText{flex:1;min-width:0}",
@@ -171,27 +194,263 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
   }
 
   /* ------------------------------------------------------------------ *
+   * Decision backends, presets & endpoint/port helpers.                *
+   * ------------------------------------------------------------------ */
+  var UNSET_SENTINEL = { __djevUnset: true };
+
+  var PROVIDER_SPECS = [
+    {
+      id: "systemone",
+      label: "System One（Jev / 本地端口 / Ollama）",
+      defaultBaseURL: "https://api.typesafe.ai/v1",
+      defaultModel: "jev-latest",
+      defaultApiKeyEnv: "TYPESAFE_API_KEY",
+      defaultPath: "/systemone",
+      confidenceBadge: "校准概率",
+      endpointHint: "例如 https://api.typesafe.ai/v1 或 http://127.0.0.1:8765/v1（Ollama 0.35 为 11434）；改动会同步顶层 System One 字段。",
+    },
+    {
+      id: "google-decisions",
+      label: "Google Gemini Decisions API",
+      defaultBaseURL: "https://generativelanguage.googleapis.com/v1beta",
+      defaultModel: "gemini-decision-2",
+      defaultApiKeyEnv: "GEMINI_API_KEY",
+      defaultPath: "/decisions",
+      confidenceBadge: "校准概率（Free $0 / Paid $0.10/MTok）",
+      endpointHint: "默认 https://generativelanguage.googleapis.com/v1beta（使用 x-goog-api-key）；如走本地反代或网关可填对应地址与端口。",
+    },
+    {
+      id: "openai-chat",
+      label: "OpenAI 兼容 Chat（DeepSeek / Qwen / LM Studio / vLLM）",
+      defaultBaseURL: "https://api.openai.com/v1",
+      defaultModel: "",
+      defaultApiKeyEnv: "OPENAI_API_KEY",
+      defaultPath: "/chat/completions",
+      confidenceBadge: "模型自报",
+      endpointHint: "例如 https://api.deepseek.com/v1 或 http://127.0.0.1:1234/v1。",
+    },
+    {
+      id: "openai-decisions",
+      label: "OpenAI /decisions（Beta）",
+      defaultBaseURL: "https://api.openai.com/v1",
+      defaultModel: "",
+      defaultApiKeyEnv: "OPENAI_API_KEY",
+      defaultPath: "/decisions",
+      confidenceBadge: "模型自报",
+      endpointHint: "例如 https://api.openai.com/v1（使用 predicate 协议，非 Google）。",
+    },
+    {
+      id: "huggingface",
+      label: "Hugging Face 零样本 NLI",
+      defaultBaseURL: "https://api-inference.huggingface.co",
+      defaultModel: "facebook/bart-large-mnli",
+      defaultApiKeyEnv: "HF_TOKEN",
+      defaultPath: "",
+      confidenceBadge: "NLI 分布",
+      endpointHint: "默认 https://api-inference.huggingface.co，按问题逐条调用 /models/<model>。",
+    },
+  ];
+
+  var PROVIDER_SPEC_BY_ID = {};
+  var PROVIDER_IDS = [];
+  PROVIDER_SPECS.forEach(function (spec) {
+    PROVIDER_SPEC_BY_ID[spec.id] = spec;
+    PROVIDER_IDS.push(spec.id);
+  });
+
+  var PRESETS = [
+    {
+      label: "TypeSafe Jev",
+      values: {
+        provider: "systemone",
+        "providers.systemone.baseURL": "https://api.typesafe.ai/v1",
+        "providers.systemone.model": "jev-latest",
+        "providers.systemone.apiKeyEnv": "TYPESAFE_API_KEY",
+      },
+    },
+    {
+      label: "本地端口 (Ollama 11434)",
+      values: {
+        provider: "systemone",
+        "providers.systemone.baseURL": "http://127.0.0.1:11434/v1",
+        "providers.systemone.model": "",
+        "providers.systemone.apiKeyEnv": "",
+      },
+    },
+    {
+      label: "本地端口 (8765)",
+      values: {
+        provider: "systemone",
+        "providers.systemone.baseURL": "http://127.0.0.1:8765/v1",
+        "providers.systemone.model": "",
+        "providers.systemone.apiKeyEnv": "",
+      },
+    },
+    {
+      label: "Google Gemini Decision 2",
+      values: {
+        provider: "google-decisions",
+        "providers.google-decisions.baseURL": "https://generativelanguage.googleapis.com/v1beta",
+        "providers.google-decisions.model": "gemini-decision-2",
+        "providers.google-decisions.apiKeyEnv": "GEMINI_API_KEY",
+        "providers.google-decisions.path": "/decisions",
+      },
+    },
+    {
+      label: "OpenAI 兼容 Chat",
+      values: {
+        provider: "openai-chat",
+        "providers.openai-chat.baseURL": "https://api.openai.com/v1",
+        "providers.openai-chat.model": "",
+        "providers.openai-chat.apiKeyEnv": "OPENAI_API_KEY",
+      },
+    },
+    {
+      label: "Hugging Face NLI",
+      values: {
+        provider: "huggingface",
+        "providers.huggingface.baseURL": "https://api-inference.huggingface.co",
+        "providers.huggingface.model": "facebook/bart-large-mnli",
+        "providers.huggingface.apiKeyEnv": "HF_TOKEN",
+      },
+    },
+  ];
+
+  function trimNonEmpty(v) {
+    return typeof v === "string" && v.trim().length > 0 ? v.trim() : "";
+  }
+
+  function isValidBaseURL(urlStr) {
+    var s = trimNonEmpty(urlStr);
+    if (!s) return true;
+    if (!/^https?:\/\//i.test(s)) return false;
+    try {
+      var u = new URL(s);
+      return (u.protocol === "http:" || u.protocol === "https:") && !!u.hostname;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isValidPort(portStr) {
+    var s = portStr == null ? "" : String(portStr).trim();
+    if (!s) return true;
+    if (!/^\d+$/.test(s)) return false;
+    var n = Number(s);
+    return Number.isInteger(n) && n >= 1 && n <= 65535;
+  }
+
+  function parseEndpointPort(urlStr) {
+    var s = trimNonEmpty(urlStr);
+    if (!s || !/^https?:\/\//i.test(s)) return "";
+    try {
+      return new URL(s).port || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function applyEndpointPort(urlStr, portStr, fallbackBaseURL) {
+    var rawPort = portStr == null ? "" : String(portStr).trim();
+    var rawUrl = trimNonEmpty(urlStr);
+    var seed = rawUrl || trimNonEmpty(fallbackBaseURL) || "http://127.0.0.1/v1";
+    if (!rawUrl && rawPort) seed = "http://127.0.0.1/v1";
+    var hadTrailingSlash = /\/$/.test(seed);
+    var u;
+    try {
+      u = new URL(seed);
+    } catch (e) {
+      return rawUrl;
+    }
+    if (rawPort === "") {
+      u.port = "";
+    } else if (isValidPort(rawPort)) {
+      u.port = String(Number(rawPort));
+    } else {
+      return rawUrl;
+    }
+    var out = u.toString();
+    if (!hadTrailingSlash && out.slice(-1) === "/") out = out.slice(0, -1);
+    return out;
+  }
+
+  function previewEndpoint(providerId, baseURL, pathOverride, model) {
+    var spec = PROVIDER_SPEC_BY_ID[providerId] || PROVIDER_SPEC_BY_ID.systemone;
+    var base = (trimNonEmpty(baseURL) || spec.defaultBaseURL).replace(/\/+$/, "");
+    if (spec.id === "huggingface") {
+      var m = trimNonEmpty(model) || spec.defaultModel;
+      return "POST " + base + "/models/" + encodeURIComponent(m);
+    }
+    var p = trimNonEmpty(pathOverride) || spec.defaultPath;
+    if (p && p.charAt(0) !== "/") p = "/" + p;
+    return "POST " + base + p;
+  }
+
+  function isSecretSet(snapshot, path, value, layers) {
+    if (snapshot && Array.isArray(snapshot.secrets)) {
+      for (var i = 0; i < snapshot.secrets.length; i++) {
+        var entry = snapshot.secrets[i];
+        if (entry && Array.isArray(entry.path) && entry.path.join(".") === path) {
+          return entry.set === true;
+        }
+      }
+    }
+    var hit = layerGet(value, path);
+    if (hit === void 0 && layers) hit = layerGet(layers, path);
+    return typeof hit === "string" && hit.length > 0;
+  }
+
+  function providerAuthBadge(providerId, snapshot, value, layers) {
+    var id = PROVIDER_SPEC_BY_ID[providerId] ? providerId : "systemone";
+    var spec = PROVIDER_SPEC_BY_ID[id];
+    var secretPath = "providers." + id + ".apiKey";
+    var envPath = "providers." + id + ".apiKeyEnv";
+    var basePath = "providers." + id + ".baseURL";
+    var hasSecret = isSecretSet(snapshot, secretPath, value, layers)
+      || (id === "systemone" && isSecretSet(snapshot, "apiKey", value, layers));
+    if (hasSecret) return { state: "literal", label: "已存 Key", envName: "" };
+    var env = layerGet(value, envPath);
+    if (env === void 0 && layers) env = layerGet(layers, envPath);
+    if (env === void 0 && id === "systemone") {
+      env = layerGet(value, "apiKeyEnv");
+      if (env === void 0 && layers) env = layerGet(layers, "apiKeyEnv");
+    }
+    var envName = typeof env === "string" ? env.trim() : "";
+    if (envName) {
+      var shortEnv = envName.length > 22 ? envName.slice(0, 21) + "…" : envName;
+      return { state: "env", label: "环境变量 " + shortEnv, envName: envName };
+    }
+    var base = layerGet(value, basePath);
+    if (base === void 0 && layers) base = layerGet(layers, basePath);
+    if (base === void 0 && id === "systemone") {
+      base = layerGet(value, "baseURL");
+      if (base === void 0 && layers) base = layerGet(layers, "baseURL");
+    }
+    var effBase = trimNonEmpty(base) || spec.defaultBaseURL;
+    if (env === void 0 && spec.defaultApiKeyEnv && !/127\.0\.0\.1|localhost/i.test(effBase)) {
+      var defShort = spec.defaultApiKeyEnv.length > 22 ? spec.defaultApiKeyEnv.slice(0, 21) + "…" : spec.defaultApiKeyEnv;
+      return { state: "env", label: "默认 " + defShort, envName: spec.defaultApiKeyEnv };
+    }
+    if (/127\.0\.0\.1|localhost/i.test(effBase)) {
+      return { state: "local", label: "本地免密", envName: "" };
+    }
+    return { state: "none", label: "未配置", envName: "" };
+  }
+
+  /* ------------------------------------------------------------------ *
    * Field specs. Grouped so the body reads as sections rather than a    *
    * flat list, mirroring how official cards name what each control does.*
    * ------------------------------------------------------------------ */
-  var GROUPS = [
-    {
-      heading: "凭据",
-      fields: [
-        { path: "apiKey", label: "API Key", control: "secret",
-          hint: "只写入本机 settings，从不回显原文；留空则沿用已存值或环境变量。" },
-        { path: "apiKeyEnv", label: "凭据引用 / 环境变量名", control: "text",
-          hint: "例如 TYPESAFE_API_KEY。API Key 为空时用它解析。" },
-        { path: "model", label: "模型", control: "text",
-          hint: "默认 jev-latest；可固定版本以获得可复现的判定。" },
-        { path: "baseURL", label: "API 端点", control: "text",
-          hint: "默认 https://api.typesafe.ai/v1；仅私有网关才需修改。" },
-        { path: "timeoutMs", label: "单次超时（毫秒）", control: "text", numeric: true, min: 1000, max: 120000,
-          hint: "默认 15000。网络慢时上调；过小会让判定被误判为失败。" },
-        { path: "maxQuestionsPerCall", label: "每次最多问题数", control: "text", numeric: true, min: 1, max: 50,
-          hint: "默认 25（服务端上限 50）。一次调用内并行评估，不额外计费。" },
-      ],
-    },
+  var GLOBAL_LIMIT_FIELDS = [
+    { path: "cascade", label: "级联兜底后端（cascade）", control: "list", providerList: true,
+      hint: "逗号分隔，默认后端遇到网络/429/5xx 时按顺序尝试。可选：" + PROVIDER_IDS.join(", ") + "。" },
+    { path: "timeoutMs", label: "全局单次超时（毫秒）", control: "text", numeric: true, min: 1000, max: 120000,
+      hint: "默认 15000。网络慢时上调；过小会让判定被误判为失败。" },
+    { path: "maxQuestionsPerCall", label: "每次最多问题数", control: "text", numeric: true, min: 1, max: 50,
+      hint: "默认 25（服务端上限 50）。一次调用内并行评估，不额外计费。" },
+  ];
+
+  var SECONDARY_GROUPS = [
     {
       heading: "工具",
       fields: [
@@ -229,12 +488,29 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       ],
     },
     {
+      heading: "自动预判",
+      fields: [
+        { path: "autoTriage.enabled", label: "首步自动预判工具路由", control: "toggle",
+          hint: "每轮首步用一次轻量判定建议应调用哪个 Jev 工具；关闭后仅保留系统提示指引。" },
+        { path: "autoTriage.minChars", label: "最小触发字符数", control: "text", numeric: true, min: 0, max: 10000,
+          hint: "默认 12：短于该长度跳过预判。" },
+        { path: "autoTriage.timeoutMs", label: "预判超时（毫秒）", control: "text", numeric: true, min: 200, max: 60000,
+          hint: "默认 4000：超时或失败即放行本轮。" },
+        { path: "autoTriage.maxCallsPerSession", label: "会话预判上限（次）", control: "text", numeric: true, min: 1, max: 5000,
+          hint: "默认 200。" },
+      ],
+    },
+    {
       heading: "看板",
       fields: [
         { path: "dashboard.enabled", label: "独立 /jev 网页看板", control: "toggle",
           hint: "对话内可用 jev_overview 获得同样的指标，通常无需开启。" },
+        { path: "dashboard.sidebar", label: "侧边栏入口", control: "toggle",
+          hint: "在 GUI 侧边栏显示 Jev 看板入口。" },
+        { path: "dashboard.full", label: "完整看板模式", control: "toggle",
+          hint: "关闭时降级为用量状态页，无需重启。" },
         { path: "dashboard.basePath", label: "看板路径", control: "text",
-          hint: "默认 /jev。启用看板后在本机浏览器打开该路径。" },
+          hint: "默认 /jev（修改后需重启生效）。" },
       ],
     },
     {
@@ -264,11 +540,74 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     },
   ];
 
+  var PROVIDER_FIELD_SPECS = {};
+  PROVIDER_SPECS.forEach(function (spec) {
+    var pfx = "providers." + spec.id + ".";
+    var list = [
+      { path: pfx + "baseURL", label: "API 端点 / 端口", control: "endpoint", providerId: spec.id,
+        placeholder: spec.defaultBaseURL, hint: spec.endpointHint },
+      { path: pfx + "model", label: "模型", control: "text",
+        placeholder: spec.defaultModel,
+        hint: spec.defaultModel ? "留空默认使用 " + spec.defaultModel + "。" : "填写该端点支持的模型名。" },
+      { path: pfx + "apiKey", label: "API Key", control: "secret",
+        hint: "只写入本机 settings，从不回显原文；留空保持不变，点右侧清除可移除已存值。" },
+      { path: pfx + "apiKeyEnv", label: "环境变量名", control: "text",
+        placeholder: spec.defaultApiKeyEnv,
+        hint: spec.id === "systemone"
+          ? "例如 TYPESAFE_API_KEY；本地免密端口可留空。"
+          : (spec.defaultApiKeyEnv ? "默认 " + spec.defaultApiKeyEnv + "。API Key 留空时从该环境变量读取。" : "API Key 留空时从该环境变量读取。") },
+    ];
+    if (spec.id === "google-decisions") {
+      list.push({ path: pfx + "path", label: "决策路径（path）", control: "text", placeholder: "/decisions",
+        hint: "默认 /decisions；仅兼容反代需要调整。" });
+    }
+    if (spec.id === "openai-chat") {
+      list.push({ path: pfx + "jsonMode", label: "结构化输出方式（jsonMode）", control: "select",
+        options: [
+          { value: "object", label: "object（json_object，兼容性最好）" },
+          { value: "schema", label: "schema（json_schema，严格模式）" },
+          { value: "none", label: "none（仅靠提示词）" },
+        ],
+        hint: "部分兼容服务不支持 json_schema 时保持 object。" });
+    }
+    if (spec.id === "openai-decisions") {
+      list.push({ path: pfx + "path", label: "决策路径（path）", control: "text", placeholder: "/decisions",
+        hint: "默认 /decisions；Perplexity 等实现可能不同。" });
+      list.push({ path: pfx + "stateField", label: "输入字段名（stateField）", control: "text", placeholder: "input",
+        hint: "默认 input；部分实现用 state。" });
+    }
+    if (spec.id === "huggingface") {
+      list.push({ path: pfx + "concurrency", label: "单次并发数（1–6）", control: "text", numeric: true, optional: true, min: 1, max: 6,
+        hint: "留空使用默认并发 4；清空后保存将取消覆盖。" });
+    }
+    list.push({ path: pfx + "timeoutMs", label: "后端超时覆盖（毫秒，可选）", control: "text", numeric: true, optional: true, min: 1, max: 600000,
+      hint: "留空沿用全局单次超时；清空后保存将取消覆盖。" });
+    PROVIDER_FIELD_SPECS[spec.id] = list;
+  });
+
   /** Field spec by path, so save() can coerce text controls to their type. */
   var FIELD_BY_PATH = {};
-  GROUPS.forEach(function (g) {
+  [
+    { path: "provider", control: "select" },
+    { path: "apiKey", control: "secret" },
+    { path: "apiKeyEnv", control: "text" },
+    { path: "model", control: "text" },
+    { path: "baseURL", control: "text" },
+  ].forEach(function (f) { FIELD_BY_PATH[f.path] = f; });
+  GLOBAL_LIMIT_FIELDS.forEach(function (f) { FIELD_BY_PATH[f.path] = f; });
+  PROVIDER_SPECS.forEach(function (spec) {
+    PROVIDER_FIELD_SPECS[spec.id].forEach(function (f) { FIELD_BY_PATH[f.path] = f; });
+  });
+  SECONDARY_GROUPS.forEach(function (g) {
     g.fields.forEach(function (f) { FIELD_BY_PATH[f.path] = f; });
   });
+
+  function isSecretPath(path) {
+    var field = FIELD_BY_PATH[path];
+    return !!(field && field.control === "secret");
+  }
+
+  var SYSTEMONE_SYNC_KEYS = ["baseURL", "model", "apiKey", "apiKeyEnv"];
 
   /**
    * Draft -> ordered mutation ops.
@@ -277,19 +616,55 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
    * argument as path: [field], so passing the dotted name stored one literal
    * "dashboard.basePath" key that the schema never saw - the write reported
    * success and changed nothing.
+   *
+   * - Secret fields: UNSET_SENTINEL -> unset; empty string -> skip (never wipe
+   *   a stored secret accidentally); non-empty string -> set.
+   * - Optional numeric fields: empty/null -> unset.
+   * - Editing providers.systemone.{baseURL,model,apiKey,apiKeyEnv} mirrors to
+   *   the top-level fields unless the draft already sets them explicitly, so
+   *   jev_verify and providers.systemone stay consistent. Non-systemone
+   *   providers never touch top-level fields.
    * @param draft - { dotted path: editor value }
    */
   function buildOps(draft) {
     if (draft == null) return [];
-    return Object.keys(draft).map(function (path) {
+    var ops = [];
+    function pushForPath(path, raw) {
       var field = FIELD_BY_PATH[path];
-      var next = draft[path];
+      var segs = pathSegments(path);
+      if (raw === UNSET_SENTINEL) {
+        ops.push({ op: "unset", path: segs });
+        return true;
+      }
+      if (isSecretPath(path)) {
+        if (raw === undefined || raw === null || raw === "") return false;
+        ops.push({ op: "set", path: segs, value: raw });
+        return true;
+      }
+      if (field && field.optional && field.numeric && (raw === "" || raw === null || raw === undefined)) {
+        ops.push({ op: "unset", path: segs });
+        return true;
+      }
+      var next = raw;
       // Numeric controls collect text; the config schema expects a number.
       if (field && field.numeric && typeof next === "string" && next.trim() !== "" && isFinite(Number(next))) {
         next = Number(next);
       }
-      return { op: "set", path: pathSegments(path), value: next };
+      ops.push({ op: "set", path: segs, value: next });
+      return true;
+    }
+    var keys = Object.keys(draft);
+    keys.forEach(function (path) {
+      var emitted = pushForPath(path, draft[path]);
+      if (!emitted) return;
+      for (var i = 0; i < SYSTEMONE_SYNC_KEYS.length; i++) {
+        var k = SYSTEMONE_SYNC_KEYS[i];
+        if (path === "providers.systemone." + k && !Object.prototype.hasOwnProperty.call(draft, k)) {
+          pushForPath(k, draft[path]);
+        }
+      }
     });
+    return ops;
   }
 
   function pathGet(obj, path) {
@@ -392,6 +767,91 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
         invalid ? props.invalidLabel : props.hint));
   }
 
+  function SelectField(props) {
+    return h("div", { className: "djev-field" },
+      h("div", { className: "djev-head" },
+        h("label", { className: "djev-label", htmlFor: props.id }, props.label),
+        props.badge ? h("span", { className: "djev-badge" }, props.badge) : null),
+      h("select", {
+        id: props.id,
+        className: "djev-input",
+        value: props.value == null ? "" : String(props.value),
+        disabled: props.disabled,
+        onChange: function (e) { props.onChange(e.target.value); },
+      }, (props.options || []).map(function (opt) {
+        return h("option", { key: opt.value, value: opt.value }, opt.label);
+      })),
+      props.hint ? h("p", { className: "djev-hint" }, props.hint) : null);
+  }
+
+  function EndpointPortField(props) {
+    var invalid = props.urlInvalid || props.portInvalid;
+    var invalidLabel = props.urlInvalid
+      ? "端点地址需为有效的 http:// 或 https:// URL。"
+      : "端口需为 1–65535 之间的整数（或留空）。";
+    return h("div", { className: "djev-field" },
+      h("div", { className: "djev-head" },
+        h("label", { className: "djev-label", htmlFor: props.id }, props.label)),
+      h("div", { className: "djev-endpointRow" },
+        h("input", {
+          id: props.id,
+          className: "djev-input djev-endpointUrl" + (props.urlInvalid ? " djev-inputInvalid" : ""),
+          type: "text",
+          "aria-invalid": props.urlInvalid ? true : undefined,
+          value: props.urlValue == null ? "" : String(props.urlValue),
+          disabled: props.disabled,
+          placeholder: props.placeholder || "",
+          onChange: function (e) { props.onUrlChange(e.target.value); },
+        }),
+        h("input", {
+          id: props.portId,
+          className: "djev-input djev-endpointPort" + (props.portInvalid ? " djev-inputInvalid" : ""),
+          type: "text",
+          inputMode: "numeric",
+          "aria-label": "端口",
+          "aria-invalid": props.portInvalid ? true : undefined,
+          value: props.portValue == null ? "" : String(props.portValue),
+          disabled: props.disabled,
+          placeholder: "端口",
+          onChange: function (e) { props.onPortChange(e.target.value); },
+        })),
+      props.preview ? h("p", { className: "djev-preview" }, props.preview) : null,
+      h("p", { className: invalid ? "djev-invalid" : "djev-hint" },
+        invalid ? invalidLabel : props.hint));
+  }
+
+  function SecretField(props) {
+    var clearing = props.clearing === true;
+    var hint = clearing
+      ? "保存后将清除已存 Key（点击放弃修改可取消）。"
+      : props.hint;
+    return h("div", { className: "djev-field" },
+      h("div", { className: "djev-head" },
+        h("label", { className: "djev-label", htmlFor: props.id }, props.label),
+        h("span", { className: "djev-badge" + (props.isSet && !clearing ? " djev-badgeOk" : "") },
+          clearing ? "待清除" : props.isSet ? "已设置" : "未设置")),
+      h("div", { className: "djev-secretRow" },
+        h("input", {
+          id: props.id,
+          className: "djev-input",
+          type: "password",
+          autoComplete: "off",
+          value: clearing || props.value == null ? "" : String(props.value),
+          disabled: props.disabled,
+          placeholder: props.isSet && !clearing ? "已保存（输入新值替换）" : "留空使用环境变量",
+          onChange: function (e) { props.onChange(e.target.value); },
+        }),
+        props.isSet && !clearing
+          ? h("button", {
+              type: "button",
+              className: "djev-secretBtn",
+              disabled: props.disabled,
+              onClick: props.onClear,
+            }, "清除已存 Key")
+          : null),
+      h("p", { className: "djev-hint" }, hint));
+  }
+
   function ToggleField(props) {
     return h("label", { className: "djev-toggleRow" },
       h("span", { className: "djev-toggleText" },
@@ -408,6 +868,7 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
 
   function JevCard(props) {
     var scope = props.scope;
+    var embedded = props.embedded === true;
     var snapshot = useSyncExternalStore(scope.subscribe.bind(scope), scope.getSnapshot.bind(scope));
     var value = (snapshot && snapshot.value) || {};
     // A decode failure (older bundled schemastery vs. a wider server schema)
@@ -416,10 +877,12 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     var decoded = layers === null;
     var writable = snapshot ? !!snapshot.writable : true;
 
-    var [open, setOpen] = useState(false);
+    var [open, setOpen] = useState(embedded);
     var [draft, setDraft] = useState(null);
+    var [portDrafts, setPortDrafts] = useState({});
     var [saving, setSaving] = useState(false);
     var [failed, setFailed] = useState(false);
+    var [failReason, setFailReason] = useState("");
     var [savedAt, setSavedAt] = useState(0);
 
     // Repair documents written by <= 0.8.2: rewrite each literal dotted key as
@@ -453,6 +916,14 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       if (draft != null && Object.prototype.hasOwnProperty.call(draft, path)) return draft[path];
       var hit = layerGet(value, path);
       if (hit === void 0 && layers) hit = layerGet(layers, path);
+      // For systemone, inherit top-level baseURL/model/apiKeyEnv for display.
+      if (hit === void 0 && path.indexOf("providers.systemone.") === 0) {
+        var sub = path.slice("providers.systemone.".length);
+        if (sub === "baseURL" || sub === "model" || sub === "apiKeyEnv") {
+          hit = layerGet(value, sub);
+          if (hit === void 0 && layers) hit = layerGet(layers, sub);
+        }
+      }
       return hit;
     }
     function edit(path, val) {
@@ -462,21 +933,43 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
         return next;
       });
       setFailed(false);
+      setFailReason("");
+    }
+    function clearPortDraft(providerId) {
+      setPortDrafts(function (prev) {
+        if (!prev || !Object.prototype.hasOwnProperty.call(prev, providerId)) return prev;
+        var next = Object.assign({}, prev);
+        delete next[providerId];
+        return next;
+      });
+    }
+    function applyPreset(preset) {
+      if (!preset || !preset.values) return;
+      setDraft(function (prev) {
+        return Object.assign({}, prev || {}, preset.values);
+      });
+      setPortDrafts({});
+      setFailed(false);
+      setFailReason("");
     }
     function discard() {
       setDraft(null);
+      setPortDrafts({});
       setFailed(false);
+      setFailReason("");
     }
     function save() {
       if (draft == null) return;
       setSaving(true);
       setFailed(false);
+      setFailReason("");
       var ops = buildOps(draft);
       if (ops.length === 0) { setSaving(false); return; }
       var run;
       try {
+        var snapNow = scope && typeof scope.getSnapshot === "function" ? scope.getSnapshot() : snapshot;
         if (typeof scope.mutate === "function") {
-          run = Promise.resolve(scope.mutate(ops));
+          run = Promise.resolve(snapNow && snapNow.revision != null ? scope.mutate(ops, snapNow.revision) : scope.mutate(ops));
         } else {
           var chain = Promise.resolve();
           ops.forEach(function (op) {
@@ -487,30 +980,49 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       } catch (e) {
         run = Promise.reject(e);
       }
-      run.then(function () {
+      run.then(function (accepted) {
         setSaving(false);
+        if (accepted === false) {
+          setFailed(true);
+          setFailReason("refused");
+          return;
+        }
         setDraft(null);
+        setPortDrafts({});
         setSavedAt(Date.now());
       }, function () {
         setSaving(false);
         setFailed(true);
+        setFailReason("error");
       });
     }
 
-    // Three states, not two: a bare env-var/credential REFERENCE says where the
-    // key would come from at launch, not that it resolved. Calling that
-    // "configured" would paint a green badge over a key that may not exist.
-    var keySource = keySourceOf(value, layers);
-    var keyState = keySource.keyState;
-    var envName = keySource.envName;
-    var envLabel = String(envName || "TYPESAFE_API_KEY");
-    if (envLabel.length > 22) envLabel = envLabel.slice(0, 21) + "…";
+    var rawProvider = current("provider");
+    var activeProvider = PROVIDER_SPEC_BY_ID[rawProvider] ? rawProvider : "systemone";
+    var activeSpec = PROVIDER_SPEC_BY_ID[activeProvider];
+    var activeFields = PROVIDER_FIELD_SPECS[activeProvider];
+    var authBadge = providerAuthBadge(activeProvider, snapshot, value, layers);
+
     /**
-     * Numeric fields hold text while they are being edited, so validity is
-     * checked here against the field spec (min/max from the same schema the
-     * server validates with) instead of per field at the call site.
+     * Validate numeric bounds, endpoint URLs, explicit ports, and cascade ids.
      */
     function fieldInvalid(f) {
+      if (f.control === "endpoint") {
+        if (!isValidBaseURL(current(f.path))) return true;
+        if (portDrafts && Object.prototype.hasOwnProperty.call(portDrafts, f.providerId)) {
+          if (!isValidPort(portDrafts[f.providerId])) return true;
+        }
+        return false;
+      }
+      if (f.providerList) {
+        var listVal = current(f.path);
+        if (Array.isArray(listVal)) {
+          for (var i = 0; i < listVal.length; i++) {
+            if (PROVIDER_IDS.indexOf(listVal[i]) === -1) return true;
+          }
+        }
+        return false;
+      }
       if (!f.numeric) return false;
       var v = current(f.path);
       if (v === undefined || v === null || v === "") return false;
@@ -521,7 +1033,9 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       return false;
     }
     var hasInvalid = false;
-    GROUPS.forEach(function (g) {
+    activeFields.forEach(function (f) { if (fieldInvalid(f)) hasInvalid = true; });
+    GLOBAL_LIMIT_FIELDS.forEach(function (f) { if (fieldInvalid(f)) hasInvalid = true; });
+    SECONDARY_GROUPS.forEach(function (g) {
       g.fields.forEach(function (f) { if (fieldInvalid(f)) hasInvalid = true; });
     });
 
@@ -533,12 +1047,74 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
           disabled: !writable, onChange: function (v) { edit(f.path, v); },
         });
       }
+      if (f.control === "select") {
+        return h(SelectField, {
+          key: f.path, id: id, label: f.label, hint: f.hint,
+          badge: f.badge, options: f.options,
+          value: current(f.path) == null ? (f.defaultValue || "") : current(f.path),
+          disabled: !writable,
+          onChange: function (v) { edit(f.path, v); },
+        });
+      }
+      if (f.control === "endpoint") {
+        var urlVal = current(f.path);
+        var spec = PROVIDER_SPEC_BY_ID[f.providerId];
+        var portVal = Object.prototype.hasOwnProperty.call(portDrafts, f.providerId)
+          ? portDrafts[f.providerId]
+          : parseEndpointPort(urlVal);
+        var urlInvalid = !isValidBaseURL(urlVal);
+        var portInvalid = !isValidPort(portVal);
+        var preview = previewEndpoint(
+          f.providerId,
+          urlVal,
+          current("providers." + f.providerId + ".path"),
+          current("providers." + f.providerId + ".model"),
+        );
+        return h(EndpointPortField, {
+          key: f.path, id: id, portId: "dsh-jev-providers-" + f.providerId + "-port",
+          label: f.label, hint: f.hint, placeholder: f.placeholder,
+          urlValue: urlVal, portValue: portVal,
+          urlInvalid: urlInvalid, portInvalid: portInvalid,
+          preview: preview, disabled: !writable,
+          onUrlChange: function (v) {
+            clearPortDraft(f.providerId);
+            edit(f.path, v);
+          },
+          onPortChange: function (p) {
+            setPortDrafts(function (prev) {
+              var next = Object.assign({}, prev || {});
+              next[f.providerId] = p;
+              return next;
+            });
+            if (isValidPort(p)) {
+              edit(f.path, applyEndpointPort(urlVal, p, spec.defaultBaseURL));
+            }
+          },
+        });
+      }
+      if (f.control === "secret") {
+        var rawSecret = current(f.path);
+        var clearing = rawSecret === UNSET_SENTINEL;
+        var secretSet = isSecretSet(snapshot, f.path, value, layers)
+          || (f.path === "providers.systemone.apiKey" && isSecretSet(snapshot, "apiKey", value, layers));
+        return h(SecretField, {
+          key: f.path, id: id, label: f.label, hint: f.hint,
+          value: clearing ? "" : rawSecret,
+          isSet: secretSet, clearing: clearing,
+          disabled: !writable,
+          onChange: function (v) { edit(f.path, v); },
+          onClear: function () { edit(f.path, UNSET_SENTINEL); },
+        });
+      }
       if (f.control === "list") {
         var raw = current(f.path);
+        var invalidList = fieldInvalid(f);
         return h(TextField, {
           key: f.path, id: id, label: f.label, hint: f.hint,
           value: Array.isArray(raw) ? raw.join(", ") : raw == null ? "" : String(raw),
           disabled: !writable,
+          invalid: invalidList,
+          invalidLabel: "存在未知后端 ID；可选：" + PROVIDER_IDS.join(", ") + "。",
           onChange: function (v) {
             edit(f.path, v.split(/[,\s]+/).filter(function (s) { return s.length > 0; }));
           },
@@ -546,7 +1122,8 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       }
       return h(TextField, {
         key: f.path, id: id, label: f.label, hint: f.hint,
-        secret: f.control === "secret", numeric: f.numeric,
+        numeric: f.numeric,
+        placeholder: f.placeholder,
         value: current(f.path), disabled: !writable,
         invalid: fieldInvalid(f),
         invalidLabel: f.path === "autoGuard.denyThreshold" ? "需为 0.5–1 之间的数值。" : "需为有效数值。",
@@ -555,31 +1132,70 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     }
 
     var body = [];
-    GROUPS.forEach(function (g, gi) {
-      body.push(h("p", { className: "djev-group", key: "g" + gi }, g.heading));
-      g.fields.forEach(function (f) { body.push(renderField(f)); });
+    body.push(h("p", { className: "djev-group", key: "g-model" }, "模型与端点"));
+    body.push(h("div", { className: "djev-presets", key: "presets" },
+      PRESETS.map(function (preset) {
+        return h("button", {
+          key: preset.label,
+          type: "button",
+          className: "djev-presetBtn",
+          disabled: !writable,
+          onClick: function () { applyPreset(preset); },
+        }, preset.label);
+      })));
+    body.push(h(SelectField, {
+      key: "provider",
+      id: "dsh-jev-provider",
+      label: "默认决策后端",
+      badge: activeSpec.confidenceBadge,
+      value: activeProvider,
+      options: PROVIDER_SPECS.map(function (spec) {
+        return { value: spec.id, label: spec.label };
+      }),
+      hint: "切换后端后点击「保存」立即生效；各后端的端点、模型与 Key 彼此隔离。",
+      disabled: !writable,
+      onChange: function (v) { edit("provider", v); },
+    }));
+    activeFields.forEach(function (f) { body.push(renderField(f)); });
+    body.push(h("p", { className: "djev-group", key: "g-global" }, "级联与超时"));
+    GLOBAL_LIMIT_FIELDS.forEach(function (f) { body.push(renderField(f)); });
+    SECONDARY_GROUPS.forEach(function (g, gi) {
+      body.push(h("details", { className: "djev-details", key: "sec-" + gi },
+        h("summary", { className: "djev-summary" }, g.heading),
+        h("div", { className: "djev-detailsBody" },
+          g.fields.map(function (f) { return renderField(f); }))));
     });
 
-    return h("li", { className: "djev-card" + (open ? " djev-cardOpen" : "") },
-      h("button", {
+    var isOpen = embedded || open;
+    var headerContent = [
+      h("span", { className: "djev-headText", key: "ht" },
+        h("span", { className: "djev-name" }, "Jev 模型与端点"),
+        h("span", { className: "djev-description" },
+          "支持 TypeSafe System One、本地端口、Google Gemini Decisions API 与 OpenAI 兼容端点。")),
+      dirty ? h("span", { className: "djev-tag", key: "dirty" }, "未保存") : null,
+      h("span", {
+        key: "auth",
+        className: "djev-tag" + (authBadge.state === "literal" || authBadge.state === "local" ? " djev-tagOk" : authBadge.state === "none" ? " djev-tagWarn" : ""),
+        title: authBadge.state === "literal" ? "当前后端已保存明文 Key（不会回显）"
+          : authBadge.state === "env" ? "服务端调用时读取环境变量 " + authBadge.envName
+          : authBadge.state === "local" ? "本地回环端点通常无需 API Key"
+          : "未配置 API Key 或环境变量",
+      }, authBadge.label),
+      embedded ? null : h(Chevron, { key: "chev", open: isOpen }),
+    ];
+    var header = embedded
+      ? h("div", { className: "djev-header" }, headerContent)
+      : h("button", {
         type: "button",
         className: "djev-header",
-        "aria-expanded": open,
+        "aria-expanded": isOpen,
         onClick: function () { setOpen(!open); },
-      },
-        h("span", { className: "djev-headText" },
-          h("span", { className: "djev-name" }, "Jev"),
-          h("span", { className: "djev-description" },
-            "TypeSafe System One 决策模型：毫秒级类型化判定，用于分流、分级与风险拦截。")),
-        dirty ? h("span", { className: "djev-tag" }, "未保存") : null,
-        h("span", {
-          className: "djev-tag" + (keyState === "literal" ? " djev-tagOk" : keyState === "env" ? "" : " djev-tagWarn"),
-          title: keyState === "literal" ? "插件配置里保存了明文 Key"
-            : keyState === "env" ? "服务端每次调用时按这个引用解析 Key（" + String(envName || "TYPESAFE_API_KEY") + "）；卡片显示的只是引用本身，是否真的解析到请看 jev_overview 的「API Key 已配置」"
-            : "没有明文 Key，也没有凭据引用，jev 工具会明确报错",
-        }, keyState === "literal" ? "已配置" : keyState === "env" ? "环境变量 " + envLabel : "未配置"),
-        h(Chevron, { open: open })),
-      open ? h("div", { className: "djev-body" },
+      }, headerContent);
+
+    var tag = embedded ? "div" : "li";
+    return h(tag, { className: "djev-card" + (isOpen ? " djev-cardOpen" : "") + (embedded ? " djev-cardEmbedded" : "") },
+      header,
+      isOpen ? h("div", { className: "djev-body" },
         !writable ? h("p", { className: "djev-hint", role: "status" }, "当前部署为只读，无法保存。") : null,
         !decoded ? h("p", { className: "djev-hint", role: "status" }, "服务端配置值未能解码（schema 版本差异），下方按原始配置图层显示；修改与保存不受影响。") : null,
         body,
@@ -588,7 +1204,10 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
             ? h("p", { className: "djev-status djev-ok", role: "status" }, "已保存，立即生效（无需重启）")
             : null,
           failed
-            ? h("p", { className: "djev-status djev-failed", role: "status" }, "保存失败，请查看服务端日志。")
+            ? h("p", { className: "djev-status djev-failed", role: "status" },
+                failReason === "refused"
+                  ? "保存被宿主拒绝（可能存在只读字段或版本冲突），请重试或查看日志。"
+                  : "保存失败，请查看服务端日志。")
             : null,
           h("button", {
             type: "button", className: "djev-discard",
@@ -599,7 +1218,7 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
             disabled: !dirty || saving || hasInvalid || !writable, onClick: save,
           }, saving ? "保存中…" : "保存")),
         h("p", { className: "djev-note" },
-          "Jev = TypeSafe System One：jev_decision（快判定）、jev_verify（自检）、jev_overview（对话内看板）。Key 只写本机 settings，绝不外发；未配置 Key 时工具与护栏会明确报错，绝不伪造结果。"))
+          "保存后可用 jev_providers(probe=true) 实测连通性。Key 只写本机 settings 且不会回显原文；dashboard.basePath 修改后需重启生效。"))
         : null);
   }
 
@@ -1920,6 +2539,44 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
       } catch (e) { /* dashboard entry is optional */ }
       mark();
 
+      // DSH >= 0.1.7 (including 0.3.x) renders a bundle's own config form in
+      // `plugins.bundle.config` keyed by the package name ("dsh-jev-verify").
+      try {
+        var disposeBundleConfig = null;
+        ctx.inject(["configForms"], function (scoped) {
+          try {
+            var forms = scoped && scoped.configForms;
+            if (!forms || typeof forms.get !== "function") return;
+            var form = forms.get(NS);
+            if (!form || typeof form.getSnapshot !== "function" || typeof form.subscribe !== "function") return;
+            disposeBundleConfig = ctx.slots.inject("plugins.bundle.config", function* () {
+              yield ctx.slots.register(
+                {
+                  name: "plugins.bundle.config",
+                  key: "dsh-jev-verify",
+                  locale: NS,
+                },
+                function JevBundleConfigSlot(ownerProps) {
+                  if (ownerProps && ownerProps.view === "summary") return null;
+                  return h(JevCard, { scope: form, embedded: true });
+                },
+              );
+            });
+            registered.push("config");
+            mark();
+          } catch (e) { /* bundle config slot is optional */ }
+        });
+        if (typeof ctx.effect === "function") {
+          ctx.effect(function () {
+            return function () {
+              if (typeof disposeBundleConfig === "function") {
+                try { disposeBundleConfig(); } catch (e) { /* ignore */ }
+              }
+            };
+          }, "jev-verify: bundle config");
+        }
+      } catch (e) { /* host without configForms */ }
+
       // The legacy card needs BOTH the slot and the `settingsScope` service.
       // dsh >= 0.1.7 ships neither (an entry-owned auto form replaces the card),
       // so request the service conditionally: a required-but-absent service
@@ -1981,7 +2638,17 @@ window.__ModuleLoader__.load({ id: "dsh-jev-verify", factory: (require) => {
     // Internal, for the offline render tests only: decoding the wire answer
     // shapes is the part of this bundle most worth pinning down, and it needs
     // no DOM. Not part of the plugin's service surface.
-    __internal: { buildOps: buildOps, pathSegments: pathSegments, legacyFlatPaths: legacyFlatPaths, readAnswer: readAnswer, contentText: contentText, parseJSON: parseJSON, keySourceOf: keySourceOf, rawLayersOf: rawLayersOf, layerGet: layerGet, pillFromRaw: pillFromRaw, pillLabel: pillLabel, pillTone: pillTone, PillBody: PillBody, UsagePill: UsagePill, PILL_ROUTES: PILL_ROUTES },
+    __internal: {
+      buildOps: buildOps, pathSegments: pathSegments, legacyFlatPaths: legacyFlatPaths,
+      readAnswer: readAnswer, contentText: contentText, parseJSON: parseJSON,
+      keySourceOf: keySourceOf, rawLayersOf: rawLayersOf, layerGet: layerGet,
+      pillFromRaw: pillFromRaw, pillLabel: pillLabel, pillTone: pillTone,
+      PillBody: PillBody, UsagePill: UsagePill, PILL_ROUTES: PILL_ROUTES,
+      PROVIDER_SPECS: PROVIDER_SPECS, PRESETS: PRESETS, UNSET_SENTINEL: UNSET_SENTINEL,
+      parseEndpointPort: parseEndpointPort, applyEndpointPort: applyEndpointPort,
+      isValidBaseURL: isValidBaseURL, isValidPort: isValidPort,
+      previewEndpoint: previewEndpoint, isSecretSet: isSecretSet, JevCard: JevCard,
+    },
   };
   return module.exports;
 }});

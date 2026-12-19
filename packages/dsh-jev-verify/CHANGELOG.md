@@ -3,6 +3,21 @@
 本仓库对上游 [`xienda/dsh-jev-verify`](https://github.com/xienda/dsh-jev-verify) 的改动记录。
 格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本遵循 [SemVer](https://semver.org/)。
 
+## [0.9.4] - 2026-12-20
+
+### Added & Changed
+
+- **DSH 0.3.x 插件配置 UI（`client/client.js`）**：向 `plugins.bundle.config`（key: `dsh-jev-verify`）注册展开式模型与端点配置表单（保留旧版 `settings.plugin.item` 兼容）。新增一键预设（TypeSafe Jev、Ollama 11434、本地端口 8765、Google Gemini Decision 2、OpenAI 兼容 Chat、HF NLI）、后端切换、URL + 独立端口联动输入与实时 `POST <endpoint>` 预览、Secret 状态与显式清除（`unset`）、可选数值清空转 `unset`、`cascade`/URL/端口/数值校验；保存时携带 `snapshot.revision` 并识别 `mutate()` 返回 `false`。仅 `providers.systemone.*` 同步顶层字段，非 System One 后端严格隔离。
+- **Google Gemini Decisions API 后端（`lib/providers.js`、`lib/index.js`、`lib/types/index.d.ts`）**：新增 `google-decisions`（`https://generativelanguage.googleapis.com/v1beta/decisions`、`x-goog-api-key`、原生 `noul`/`choice`/`score`、`total_input_tokens`/`total_output_tokens` 映射、`confidenceKind: "calibrated"`），默认模型 `gemini-decision-2` 且防止顶层 `jev-latest` 泄露；保留 `onAttempt` 先行触发以维持硬预算门控。
+- **Schema `volatile` 补齐与活跃端点展示（`lib/index.js`、`lib/providers.js`、`lib/dashboard.js`）**：为 `cascade`、`providers["google-decisions"].*`、`providers.*.timeoutMs`、`providers.huggingface.concurrency`、`autoGuard.*`、`dashboard.basePath` 补齐 `vol(...)` 标记；新增 `describeActive()` 并在 `jev_overview` 与 `/jev/api` 中如实报告当前生效后端、模型与端点。
+- **密钥脱敏与测试（`lib/redact.js`、`test/google-decisions.test.mjs`、`test/client-config-ui.test.mjs`）**：新增 Google `AIza...` Key 脱敏规则与离线单元测试。
+
+### Verified
+
+- `npm --prefix packages/dsh-jev-verify run check`：通过。
+- `npm --prefix packages/dsh-jev-verify test`：24/24 通过。
+- `node packages/dsh-jev-verify/scripts/smoke-dashboard-entry.mjs`：10/10 断言通过。
+
 ## [0.9.3] - 2026-12-10
 
 ### Fixed & Changed
