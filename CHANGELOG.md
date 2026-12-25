@@ -1,6 +1,15 @@
 # Changelog
 
-本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.17.0`（commit `f533f606`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
+本子包基于上游 [`GanyuanRan/Aegis`](https://github.com/GanyuanRan/Aegis) `2.18.0`（commit `dd04a8f`）分叉裁剪，专用于 DeepSeek Harness（DSH）。
+
+## [2.18.0-dsh.1] - 2026-12-25
+
+### Changed
+
+- **接到上游 2.18.0**：DSH 适配层（静态路由、会话隔离、外部副作用预检、验收证据、行为保持重构、工具名映射）保持不变。上游 2.17.0 → 2.18.0 的技能差异只有 4 个文件，已合入：
+  - `executing-plans` 与 `subagent-driven-development` 在收口前运行计划自身的 Verification / 验收检查，并把计划目标与计划级约束以文本交给实现子代理。
+  - `finishing-a-development-branch` 在 `git worktree remove` 前列出被忽略文件（排除 `node_modules/`），只有用户明确同意才删除含工作记录或用户文件的 worktree；无答复或拒绝则保留。
+- **未重跑上游实机门禁**：上游把这三处技能改动标为 `needs-verification`。本版只移植已发布文本，不声称补做了 Codex 实机证据。
 
 ## [2.17.0-dsh.8] - 2026-12-10
 
