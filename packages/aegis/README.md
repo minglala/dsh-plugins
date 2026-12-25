@@ -1,6 +1,6 @@
 # aegis (DSH Fork)
 
-DeepSeek Harness（DSH）专用精简与调优分叉版，基于 [GanyuanRan/Aegis](https://github.com/GanyuanRan/Aegis) `2.17.0`（MIT）。
+DeepSeek Harness（DSH）专用精简与调优分叉版，基于 [GanyuanRan/Aegis](https://github.com/GanyuanRan/Aegis) `2.18.0`（MIT）。
 
 ## 相对上游的核心改进
 

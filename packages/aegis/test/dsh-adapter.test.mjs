@@ -628,6 +628,13 @@ test("external action, acceptance evidence, and refactor guidance is reachable a
     assert.ok(text.includes(externalRef), "execution owner missing external-action reference");
     assert.match(text, /Before|before/);
   }
+  assert.ok(execution.includes("plan-level Verification and acceptance checks"));
+  assert.ok(finishing.includes("--untracked-files=all"));
+  assert.ok(finishing.includes("without an answer, or if they"));
+  const sdd = read("subagent-driven-development/SKILL.md");
+  const implementer = read("subagent-driven-development/implementer-prompt.md");
+  assert.ok(sdd.includes("plan goal and plan-level"));
+  assert.ok(implementer.includes("as text, not a file reference"));
   for (const text of [verification, closeout]) {
     assert.ok(text.includes("Acceptance Evidence"), "completion owner missing acceptance trace");
     assert.ok(text.includes("needs-verification"), "uncovered acceptance must not close");
